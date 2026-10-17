@@ -7,7 +7,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/db-migration-guard.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/db-migration-guard.sh\""
           }
         ]
       },
@@ -16,15 +16,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/structure-awareness.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/structure-awareness.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/simple-approval-md-block.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/simple-approval-md-block.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/umbrella-vocab-block.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/umbrella-vocab-block.sh\""
           }
         ]
       },
@@ -33,11 +33,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/memory-rule-content-block.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/memory-rule-content-block.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/v2-version-bump-block.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/v2-version-bump-block.sh\""
           }
         ]
       }
@@ -48,51 +48,51 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/code-quality-reminder.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/code-quality-reminder.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/security-auto-trigger.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/security-auto-trigger.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/build-verify-reminder.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/build-verify-reminder.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/prj-code-naming-check.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/prj-code-naming-check.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/answer-tone-check.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/answer-tone-check.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/oneffice-html-facts-check.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/oneffice-html-facts-check.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/output-location-policy.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/output-location-policy.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/prj-filename-policy.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/prj-filename-policy.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/folder-purpose-check.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/folder-purpose-check.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/folder-structure-check.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/folder-structure-check.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/rules-protection-check.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/rules-protection-check.sh\""
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/link-integrity-check.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/link-integrity-check.sh\""
           }
         ]
       }
@@ -103,11 +103,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/dz-gitlab-sync.sh pull"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/dz-gitlab-sync.sh\" pull"
           },
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/link-integrity-scan.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/link-integrity-scan.sh\""
           }
         ]
       }
@@ -117,7 +117,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/dz-gitlab-sync.sh sync"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/dz-gitlab-sync.sh\" sync"
           }
         ]
       }
@@ -127,7 +127,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/force-rules-inject.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/force-rules-inject.sh\""
           }
         ]
       },
@@ -135,7 +135,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/dz-gitlab-sync.sh pull"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/dz-gitlab-sync.sh\" pull"
           }
         ]
       },
@@ -143,7 +143,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/progress-dashboard-remind.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/progress-dashboard-remind.sh\""
           }
         ]
       }
@@ -153,7 +153,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/dz-gitlab-sync.sh sync"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/dz-gitlab-sync.sh\" sync"
           }
         ]
       },
@@ -161,7 +161,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "${CLAUDE_PLUGIN_ROOT}/hooks/feedback-review-moment.sh"
+            "command": "\"${CLAUDE_PLUGIN_ROOT}/hooks/feedback-review-moment.sh\""
           }
         ]
       }

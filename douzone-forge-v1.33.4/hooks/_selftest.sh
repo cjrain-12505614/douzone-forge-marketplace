@@ -640,11 +640,62 @@ import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 stop = [h.get("command", "") for g in d["hooks"].get("Stop", []) for h in g.get("hooks", [])]
 ups = [h.get("command", "") for g in d["hooks"].get("UserPromptSubmit", []) for h in g.get("hooks", [])]
-ok = any(c.endswith("/hooks/feedback-review-moment.sh") for c in stop) and not any("feedback-review-remind" in c for c in ups)
+ok = any(c.replace('"', "").endswith("/hooks/feedback-review-moment.sh") for c in stop) and not any("feedback-review-remind" in c for c in ups)
 sys.exit(0 if ok else 1)
 PY
 then echo "  PASS  질문페이지순간(Stop 배선 · 옛 매 입력 배선 없음)"; PASS=$((PASS+1))
 else echo "  FAIL  질문페이지순간(hooks.json Stop 배선 없음 또는 옛 매 입력 배선 남음)"; FAIL=$((FAIL+1)); fi
+
+# ⛔ 공백 든 플러그인 루트 — 훅 명령은 따옴표로 감싸져 있어야 한다 (2026-10-07 신설)
+#    배경(실사고): 데스크톱 앱은 ${CLAUDE_PLUGIN_ROOT} 를 경로 그대로 문장에 끼워 넣는다. 그 경로에 공백이 있으면
+#    (예: ~/Library/Application Support/Claude/…) 따옴표 없는 명령은 공백에서 쪼개져 `command not found`(exit 127)가 된다.
+#    이정미 책임 PC 에서 07-07 부터 훅 전부가 이렇게 죽어 있었다(09-15 제보). 이 시험이 없어서 두 번 수정 뒤에도 새 훅이 따옴표 없이 추가됐다.
+#    진단: 워크스페이스 참고자료/리포트/2026-09-15-플러그인-훅-공백경로-미발화-데스크톱앱-진단.md
+#    방법: 훅 파일을 가짜(성공하면 ok 출력)로 바꿔 공백 든 경로에 두고, hooks.json 의 명령 문자열을 실제 훅 실행처럼 쉘에 넣는다.
+#    ⛔ 진짜 훅(동기화·차단형)은 실행하지 않는다 — 가짜 스크립트만 돈다.
+echo ""
+echo "[공백 루트] hooks.json 의 모든 명령이 공백·한글 든 플러그인 경로에서 실행되는가"
+SPROOT="$TMP/공백 루트/Application Support/plugin"
+SPCMDS="$TMP/space-cmds.txt"
+mkdir -p "$SPROOT/hooks"
+SPN="$(python3 -B - "$HERE/hooks.json" "$SPROOT" "$SPCMDS" <<'PY'
+import json, os, re, sys
+src, root, out = sys.argv[1:4]
+d = json.load(open(src, encoding="utf-8"))
+cmds = []
+def walk(o):
+    if isinstance(o, dict):
+        if isinstance(o.get("command"), str):
+            cmds.append(o["command"])
+        for v in o.values():
+            walk(v)
+    elif isinstance(o, list):
+        for v in o:
+            walk(v)
+walk(d)
+for n in sorted({re.search(r"/hooks/([^ \"]+)", c).group(1) for c in cmds}):
+    p = os.path.join(root, "hooks", n)
+    with open(p, "w") as f:
+        f.write("#!/bin/bash\nprintf ok\n")
+    os.chmod(p, 0o755)
+with open(out, "w", encoding="utf-8") as f:
+    for c in cmds:
+        f.write(c.replace("${CLAUDE_PLUGIN_ROOT}", root) + "\n")
+print(len(cmds))
+PY
+)"
+SPBAD=0
+while IFS= read -r spcmd; do
+  [ -n "$spcmd" ] || continue
+  spout="$(bash -c "$spcmd" </dev/null 2>&1)"
+  [ "$spout" = "ok" ] || { echo "  FAIL  공백 루트 — 실행 안 됨: ${spcmd#"$SPROOT"/} → ${spout:0:60}"; SPBAD=$((SPBAD+1)); }
+done < "$SPCMDS"
+if [ "${SPN:-0}" -gt 0 ] && [ "$SPBAD" -eq 0 ]; then echo "  PASS  공백 루트(명령 ${SPN}개 모두 실행)"; PASS=$((PASS+1))
+else echo "  FAIL  공백 루트(명령 ${SPN:-0}개 중 ${SPBAD}개 실패 — hooks.json 의 command 는 \"\${CLAUDE_PLUGIN_ROOT}/hooks/….sh\" 처럼 따옴표로 감싼다)"; FAIL=$((FAIL+1)); fi
+# 음성 대조군 — 따옴표를 벗기면 이 시험이 실제로 실패를 잡아내는가(잡지 못하면 위 PASS 는 의미가 없다)
+SPFIRST="$(head -1 "$SPCMDS")"
+SPNEG="$(bash -c "${SPFIRST//\"/}" </dev/null 2>&1; echo "rc=$?")"
+check "공백 루트(음성 대조군 — 따옴표 없는 명령은 127)" "rc=127" "$SPNEG"
 
 echo ""
 echo "결과: PASS $PASS · FAIL $FAIL"
