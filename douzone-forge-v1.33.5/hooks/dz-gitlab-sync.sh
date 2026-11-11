@@ -691,38 +691,67 @@ commit_local() {
   return 1
 }
 
+# ---- 2.0 받기 실패 원문을 개인 로그에 남긴다 (v1.33.5) ----
+# 계기(2026-11-06 맥북 251): 받기가 내용 충돌로 멈췄는데 로그에는 `pull FAIL [잠금(ref lock)]` 한 줄뿐이라
+#   첫 시도와 재시도가 각각 무엇으로 실패했는지 사후에 가릴 수 없었다(경위: 워크스페이스
+#   참고자료/리포트/2026-11-11-forge-잠금재시도-충돌rebase-방치-5일-동기화중단-복구.md).
+#   그래서 실패한 시도마다 stderr 원문 앞 2000자를 한 줄씩 남긴다.
+# ⛔ 주소에 든 자격정보(`https://이름:토큰@…`)는 가린다 — 개인 로그도 다른 기기로 동기화된다.
+_record_git_err() {   # $1=머리글 $2=stderr 원문
+  if [ -z "${2:-}" ]; then record "$1: (stderr 비어 있음)"; return 0; fi
+  record "$1 ↓"
+  printf '%s\n' "$2" | sed -E 's#(://)[^/@[:space:]]+@#\1***@#g' | while IFS= read -r _l; do
+    [ -n "$_l" ] && record "    $_l"
+  done
+  return 0
+}
+
+# 받기 1회 → 0=성공 1=실패. 실패하면 PULL_ERR 를 이 시도의 원문으로 바꾼다(최종 원인 분류는 마지막 실패 기준).
+# $1 = 시도 이름(로그 머리글에 붙는다)
+_pull_once() {
+  local label="$1" ef err
+  ef="$(mktemp "${TMPDIR:-/tmp}/dz-sync-pull.XXXXXX" 2>/dev/null)" || ef=""
+  if [ -z "$ef" ]; then
+    git "${GIT_NET[@]}" pull --rebase --autostash origin "$BRANCH" >/dev/null 2>&1 && return 0
+    record "pull FAIL 원문(${label}): 임시 파일을 만들지 못해 stderr 를 모으지 못함"
+    return 1
+  fi
+  if git "${GIT_NET[@]}" pull --rebase --autostash origin "$BRANCH" >/dev/null 2>"$ef"; then
+    rm -f "$ef" 2>/dev/null || true
+    return 0
+  fi
+  err="$(head -c 2000 "$ef" 2>/dev/null | tr -d '\r' || true)"
+  rm -f "$ef" 2>/dev/null || true
+  [ -n "$err" ] && PULL_ERR="$err"
+  _record_git_err "pull FAIL 원문(${label})" "$err"
+  return 1
+}
+
 # ---- 2. 원격 받기 (rebase + autostash) → 0=성공 2=충돌 3=기타실패 ----
+# ⛔ 재시도 갈래도 실패하면 반드시 rebase 잔해를 본다 — 잔해가 남았는데 3 으로 빠지면 호출부가
+#    handle_conflict(rebase --abort + 백업 브랜치)를 부르지 않아 분리된 HEAD 로 고착된다.
 pull_rebase() {
   say "원격 받기: git pull --rebase --autostash origin $BRANCH"
   if [ "$DRYRUN" = "1" ]; then echo "    (dryrun) git pull --rebase --autostash"; return 0; fi
-  # stderr 를 버리지 않고 캡처한다 — 실패 사유 구분 보고에 사용 (v1.17.0)
-  PULL_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/dz-sync-pull.XXXXXX")"
-  if git "${GIT_NET[@]}" pull --rebase --autostash origin "$BRANCH" >/dev/null 2>"$PULL_ERR_FILE"; then
+  # stderr 를 버리지 않고 캡처한다 — 실패 사유 구분 보고에 사용 (v1.17.0) · 원문은 개인 로그에도 (v1.33.5)
+  if _pull_once "첫 시도"; then
     # git 은 autostash 복원 충돌이 나도 pull 을 성공(0)으로 끝낼 수 있다 → 잔존 미해결 즉시 복구 (rc.24)
     if [ -n "$(git ls-files -u 2>/dev/null)" ]; then
       say "받기는 끝났으나 autostash 복원 충돌 잔존 → 자동 복구 시도"
       auto_recover_unmerged || return 3
     fi
     say "원격 받기 완료"
-    rm -f "$PULL_ERR_FILE" 2>/dev/null || true
     return 0
   fi
-  PULL_ERR="$(head -c 2000 "$PULL_ERR_FILE" 2>/dev/null || true)"
-  rm -f "$PULL_ERR_FILE" 2>/dev/null || true
-  local rm ra
-  rm="$(git rev-parse --git-path rebase-merge 2>/dev/null)"
-  ra="$(git rev-parse --git-path rebase-apply 2>/dev/null)"
-  if [ -d "$rm" ] || [ -d "$ra" ]; then return 2; fi
+  if _rebase_left; then return 2; fi
   # autostash 복원(stash pop) 충돌로 미해결 파일이 남은 경우 → 자동 복구 후 1회 재시도 (rc.24)
   if [ -n "$(git ls-files -u 2>/dev/null)" ]; then
     if auto_recover_unmerged; then
-      if git "${GIT_NET[@]}" pull --rebase --autostash origin "$BRANCH" >/dev/null 2>&1; then
+      if _pull_once "미해결 복구 후 재시도"; then
         say "원격 받기 완료 (자동 복구 후 재시도 성공)"
         return 0
       fi
-      rm="$(git rev-parse --git-path rebase-merge 2>/dev/null)"
-      ra="$(git rev-parse --git-path rebase-apply 2>/dev/null)"
-      if [ -d "$rm" ] || [ -d "$ra" ]; then return 2; fi
+      if _rebase_left; then return 2; fi
     fi
   fi
   # 잠금(ref lock)이 원인이면 청소 후 1회 재시도 (v1.17.0 — 조용한 전면 중단의 실제 원인이었다)
@@ -730,10 +759,17 @@ pull_rebase() {
     *"cannot lock ref"*|*"unable to update local ref"*|*".lock"*)
       say "받기 실패 원인이 잠금으로 보입니다 → 죽은 잠금 청소 후 1회 재시도"
       clean_stale_locks
-      if git "${GIT_NET[@]}" pull --rebase --autostash origin "$BRANCH" >/dev/null 2>&1; then
+      if _pull_once "잠금 청소 후 재시도"; then
         say "원격 받기 완료 (잠금 청소 후 재시도 성공)"
         record "pull OK after stale-lock clean"
         return 0
+      fi
+      # 재시도가 충돌로 멈췄으면 잠금 실패가 아니라 충돌이다 → 충돌 처리(2)로 보낸다 (v1.33.5)
+      #   종전에는 여기서 곧장 3 으로 빠져, 2026-11-06 맥북 251 이 분리된 HEAD 로 5일간 멈췄다.
+      if _rebase_left; then
+        say "잠금 청소 후 재시도가 충돌로 멈췄습니다 → 충돌 처리로 넘깁니다"
+        record "pull retry after stale-lock clean stopped on conflict"
+        return 2
       fi ;;
   esac
   return 3

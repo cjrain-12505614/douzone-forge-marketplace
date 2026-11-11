@@ -54,7 +54,7 @@ check() { # $1=이름 $2=기대 문자열 $3=실제 출력
 
 # 격리 전제 검증 — 격리가 안 먹으면(GIT_CONFIG_GLOBAL 은 git 2.32+) 아래 시험이 계측으로 새거나
 # 기기마다 갈린다. 조용히 통과시키지 않고 여기서 드러낸다.
-echo "[0/11] git 설정 격리 — 시험 저장소가 PC 의 git 설정을 읽지 않는가 (v1.29.2)"
+echo "[0/12] git 설정 격리 — 시험 저장소가 PC 의 git 설정을 읽지 않는가 (v1.29.2)"
 ISO_PROBE="$TMP/iso-probe.git"
 git init -q --bare "$ISO_PROBE" >/dev/null 2>&1
 if [ -z "$(git -C "$ISO_PROBE" config --get core.hooksPath 2>/dev/null)" ]; then
@@ -68,7 +68,7 @@ else
   echo "  FAIL  격리(새 저장소 기본 분기: $(cat "$ISO_PROBE/HEAD" 2>/dev/null) — 기기마다 결과가 갈릴 수 있음)"; FAIL=$((FAIL+1))
 fi
 
-echo "[1/11] link-integrity-check — 깨진 링크 md 에서 경고가 나오는가"
+echo "[1/12] link-integrity-check — 깨진 링크 md 에서 경고가 나오는가"
 BROKEN_MD="$TMP/broken.md"
 printf '[존재하지 않는 파일](./no-such-file-xyz.md)\n' > "$BROKEN_MD"
 OUT="$(json Write "$BROKEN_MD" | bash "$HERE/link-integrity-check.sh" 2>&1 || true)"
@@ -76,7 +76,7 @@ check "link-integrity-check(발동)" "깨진 링크" "$OUT"
 OUT2="$(json Write "$TMP/ok.txt" | bash "$HERE/link-integrity-check.sh" 2>&1 || true)"
 [ -z "$OUT2" ] && { echo "  PASS  link-integrity-check(비대상 무음)"; PASS=$((PASS+1)); } || { echo "  FAIL  link-integrity-check(비대상인데 출력)"; FAIL=$((FAIL+1)); }
 
-echo "[2/11] code-quality-reminder — 게이트 켜짐 + 확장자별 체크리스트가 나오는가"
+echo "[2/12] code-quality-reminder — 게이트 켜짐 + 확장자별 체크리스트가 나오는가"
 OUT="$(json Edit "$TMP/Sample.java" | FORGE_DEV_HOOKS=1 bash "$HERE/code-quality-reminder.sh" 2>&1 || true)"
 check "code-quality-reminder(.java 발동)" "코드 품질" "$OUT"
 # v1.20.0 퍼블리싱 계열 확대 — 코드 계열(.js)과 마크업·스타일 계열(.scss)이 각각 맞는 체크리스트를 내는가
@@ -92,11 +92,11 @@ OUT2="$(json Edit "$TMP/note.md" | FORGE_DEV_HOOKS=1 bash "$HERE/code-quality-re
 OUT2="$(json Edit "$TMP/Sample.java" | FORGE_DEV_HOOKS=0 bash "$HERE/code-quality-reminder.sh" 2>&1 || true)"
 [ -z "$OUT2" ] && { echo "  PASS  code-quality-reminder(게이트 꺼짐 무음)"; PASS=$((PASS+1)); } || { echo "  FAIL  code-quality-reminder(게이트 꺼짐인데 출력)"; FAIL=$((FAIL+1)); }
 
-echo "[3/11] security-auto-trigger — 보안 파일명에서 경고가 나오는가"
+echo "[3/12] security-auto-trigger — 보안 파일명에서 경고가 나오는가"
 OUT="$(json Edit "$TMP/AuthService.java" | FORGE_DEV_HOOKS=1 bash "$HERE/security-auto-trigger.sh" 2>&1 || true)"
 check "security-auto-trigger(발동)" "보안 민감" "$OUT"
 
-echo "[4/11] build-verify-reminder — 5회째 편집에서 리마인더가 나오는가"
+echo "[4/12] build-verify-reminder — 5회째 편집에서 리마인더가 나오는가"
 COUNTER="/tmp/.forge-edit-counter"
 SAVED=""; [ -f "$COUNTER" ] && SAVED="$(cat "$COUNTER")"
 echo 4 > "$COUNTER"
@@ -116,7 +116,7 @@ OUT2="$(json Edit "$TMP/note.md" | FORGE_DEV_HOOKS=1 bash "$HERE/build-verify-re
 if [ -n "$SAVED" ]; then echo "$SAVED" > "$COUNTER"; else rm -f "$COUNTER"; fi
 
 echo ""
-echo "[5/11] link-integrity-scan — 전수 스캔이 기준선·증가를 잡는가 (2026-08-13 신설)"
+echo "[5/12] link-integrity-scan — 전수 스캔이 기준선·증가를 잡는가 (2026-08-13 신설)"
 # 시험 대상은 「발동하는가」가 아니라 **「거짓 통과하지 않는가」**다.
 # 임시 저장소는 반드시 워크스페이스 밖에 만든다 — dz-sync 가 푸시해 버린다.
 SCANWS="$TMP/scanws"
@@ -158,7 +158,7 @@ else
 fi
 
 echo ""
-echo "[6/11] dz-gitlab-sync 대량 되돌림 가드 — 자산화를 지우는 커밋을 막는가 (v1.27.0)"
+echo "[6/12] dz-gitlab-sync 대량 되돌림 가드 — 자산화를 지우는 커밋을 막는가 (v1.27.0)"
 # 배경(실사고 2026-08-27): 중간에 죽은 `git pull` 이 작업트리만 원격판으로 덮어, 내 자산화를
 #   지우는 커밋이 대기 상태로 놓였다. 20시간 동안 어느 화면에도 뜨지 않았다.
 GT="$TMP/guard"; mkdir -p "$GT"
@@ -231,7 +231,7 @@ else
   echo "  FAIL  대량되돌림가드(우회해도 안 됨)"; FAIL=$((FAIL+1))
 fi
 
-echo "[7/11] dz-gitlab-sync 연속 실패 환기 — 3회째에 방치를 알리는가 (v1.28.0)"
+echo "[7/12] dz-gitlab-sync 연속 실패 환기 — 3회째에 방치를 알리는가 (v1.28.0)"
 # 배경(실사고 2026-09-07): 같은 파일 끝을 무인 모니터 루틴과 대화형 세션이 각각 이어 붙여
 #   10:24~16:22 약 6시간, 18회 연속 같은 지점에서 멈췄다. 충돌 자체보다 「아무도 몰랐다」가 피해였다.
 ST="$TMP/streak"; mkdir -p "$ST"
@@ -314,7 +314,7 @@ else
 fi
 
 echo ""
-echo "[8/11] dz-gitlab-sync 계측 누수 자가 감지 — 훅 대행·놓친 커밋·고착 안내 (v1.28.1)"
+echo "[8/12] dz-gitlab-sync 계측 누수 자가 감지 — 훅 대행·놓친 커밋·고착 안내 (v1.28.1)"
 # 배경(2026-09-08): forge 는 core.hooksPath 로 훅 경로를 독점하므로 Litmus(사내 AI 계측) 전역 훅이
 #   통째로 무시되고, forge 가 대신 불러 준다. 그 대행이 4종 중 3종뿐이었고(post-merge 누락)
 #   **대조하는 장치가 없어 3개월 넘게 조용히 새어 나갔다.** 이 절이 그 대조를 회귀로 고정한다.
@@ -427,7 +427,7 @@ if [ "$(find "$LK/lock2/.git" -name '*.lock' | wc -l | tr -d ' ')" = "1" ]; then
 else echo "  FAIL  고착중잠금청소(신선한 잠금을 지움)"; FAIL=$((FAIL+1)); fi
 
 echo ""
-echo "[9/11] dz-gitlab-sync A등급 고착 자동 복구 — 껍데기만 치우고 위험한 것은 손대지 않는가 (v1.29.0)"
+echo "[9/12] dz-gitlab-sync A등급 고착 자동 복구 — 껍데기만 치우고 위험한 것은 손대지 않는가 (v1.29.0)"
 # 배경(2026-09-08 차민수 수석 지적): 「알리기만」이 실패했다 — 22일·17시간 30분·15시간 30분 방치.
 #   증상 인원이 기획·설계 직군이라 복구 절차(--quit → switch)를 밟기 어렵다.
 # ⛔ 그러나 2026-08-27 사고에서 잔해는 **고장이면서 동시에 안전장치**였다. 그래서 껍데기만 치운다.
@@ -525,7 +525,7 @@ else
 fi
 
 echo ""
-echo "[10/11] dz-gitlab-sync 고착 안내 — 「원격에 아직 없는 내 커밋」을 제대로 세는가 (v1.29.1)"
+echo "[10/12] dz-gitlab-sync 고착 안내 — 「원격에 아직 없는 내 커밋」을 제대로 세는가 (v1.29.1)"
 # 배경(실사고 2026-09-11 맥미니B): 리베이스가 멈추면 HEAD 는 원격 커밋(onto) 위에 앉고 내 커밋은
 #   orig-head 쪽에만 있다. 종전에는 origin..HEAD 로 세서 **늘 0** 이 나왔다 — 원격에 없는 97줄이
 #   43시간 매달려 있는데 훅은 「미푸시 0건」이라 알렸다. 이 절이 그 사각을 회귀로 막는다.
@@ -578,7 +578,86 @@ if printf '%s' "$O" | grep -q "미푸시"; then
 else echo "  PASS  원격미반영(옛 문구 「미푸시」 제거)"; PASS=$((PASS+1)); fi
 
 echo ""
-echo "[11/11] feedback-review-moment — 채팅으로 여러 선택을 물을 때만 되돌려 보내고, 그 밖에는 조용히 통과하는가 (2026-10-01 신설)"
+echo "[11/12] dz-gitlab-sync 잠금 재시도 충돌 — 첫 받기가 잠금으로 실패하고 재시도가 충돌로 멈추면 백업 처리로 가는가 (v1.33.5)"
+# 배경(실사고 2026-11-06 맥북 251): 13:01:45 받기가 내용 충돌로 멈췄는데 로그에는 `pull FAIL [잠금(ref lock)]`
+#   만 남고 `CONFLICT → backup` 이 없었다 → rebase --abort 가 불리지 않아 5일간 분리된 HEAD 로 동기화가 멈췄다.
+#   종전 코드는 「잠금 청소 후 1회 재시도」가 충돌로 멈춰도 rebase 잔해를 보지 않고 「기타 실패(3)」로 빠졌다.
+#   (첫 stderr 원문이 남지 않아 이 경로는 가장 유력한 추정이다 — 그래서 이번 판부터 원문을 로그에 남긴다)
+#   경위: 워크스페이스 참고자료/리포트/2026-11-11-forge-잠금재시도-충돌rebase-방치-5일-동기화중단-복구.md
+# 재현: PATH 맨 앞의 git 대리 실행기가 **첫 pull 직전에만** 오래된 ref 잠금을 심고 나머지는 진짜 git 에 넘긴다.
+#   → 진짜 git 이 진짜 「cannot lock ref」로 실패 → 훅이 잠금을 청소하고 재시도 → 재시도는 진짜 내용 충돌로 멈춘다.
+# ⚠️ 이 기기에서 다른 git pull·fetch 가 도는 순간에 돌리면 훅이 잠금 청소를 건너뛰어(정상 동작 보호) ⓐ 가 FAIL 한다.
+LR="$TMP/lockretry"; mkdir -p "$LR/shim"
+LR_REAL_GIT="$(command -v git)"
+cat > "$LR/shim/git" <<EOS
+#!/usr/bin/env bash
+for a in "\$@"; do
+  if [ "\$a" = pull ] && [ -n "\${LR_PLANT:-}" ] && [ ! -e "\$LR_PLANT" ]; then
+    : > "\$LR_PLANT"
+    gd="\$("$LR_REAL_GIT" rev-parse --git-dir)"
+    mkdir -p "\$gd/refs/remotes/origin"
+    : > "\$gd/refs/remotes/origin/main.lock"
+    touch -t 202001010000 "\$gd/refs/remotes/origin/main.lock"
+    break
+  fi
+done
+exec "$LR_REAL_GIT" "\$@"
+EOS
+chmod +x "$LR/shim/git"
+lr_mk() {   # $1=시나리오 $2=same(같은 줄 충돌)|other(다른 파일 — 충돌 없음)
+  ( set -e; rm -rf "$LR/$1"; mkdir -p "$LR/$1"; cd "$LR/$1"
+    git init -q --bare douzone-forge.git
+    git clone -q "$LR/$1/douzone-forge.git" work 2>/dev/null; cd work
+    git config user.name '[UC]시험'; git config user.email t@t
+    printf '_개인/\n' > .gitignore; echo base > timeline.md
+    git add -A; git commit -qm base; git branch -M main; git push -q -u origin main
+    mkdir -p _개인
+    cd ..; git clone -q douzone-forge.git other 2>/dev/null; cd other
+    git config user.name o; git config user.email o@o
+    if [ "$2" = same ]; then echo "원격 줄" >> timeline.md; else echo r > r.txt; fi
+    git add -A; git commit -qm remote; git push -q origin main
+    cd ../work; echo "내 줄" >> timeline.md; git commit -qam local ) >/dev/null 2>&1
+}
+lr_run() { env PATH="$LR/shim:$PATH" LR_PLANT="$LR/$1/planted" CLAUDE_PROJECT_DIR="$LR/$1/work" \
+           bash "$HERE/dz-gitlab-sync.sh" pull 2>&1 || true; }
+
+# ⓐ 현장 모양 — 첫 받기 잠금 실패 → 청소 후 재시도가 충돌로 멈춤
+lr_mk a same
+O="$(lr_run a)"
+LRLOG="$(cat "$LR/a/work/_개인/sync-log.md" 2>/dev/null || true)"
+check "잠금재시도충돌(전제: 첫 받기 잠금 실패 → 재시도 갈래 진입)" "잠금으로 보입니다" "$O"
+check "잠금재시도충돌(충돌 처리로 감)" "충돌 감지" "$O"
+if [ -d "$LR/a/work/.git/rebase-merge" ] || [ -d "$LR/a/work/.git/rebase-apply" ]; then
+  echo "  FAIL  잠금재시도충돌(rebase 잔해 방치 — 분리된 HEAD 고착)"; FAIL=$((FAIL+1))
+else echo "  PASS  잠금재시도충돌(rebase 잔해 정리)"; PASS=$((PASS+1)); fi
+if [ "$(git -C "$LR/a/work" symbolic-ref --short HEAD 2>/dev/null)" = main ] \
+   && [ "$(git -C "$LR/a/work" log -1 --format=%s 2>/dev/null)" = local ]; then
+  echo "  PASS  잠금재시도충돌(main 복귀·내 커밋 보존)"; PASS=$((PASS+1))
+else echo "  FAIL  잠금재시도충돌(main 복귀 안 됨 또는 내 커밋 유실)"; FAIL=$((FAIL+1)); fi
+if [ -n "$(git -C "$LR/a/work" branch --list 'backup/sync-*' 2>/dev/null)" ]; then
+  echo "  PASS  잠금재시도충돌(백업 브랜치 생성)"; PASS=$((PASS+1))
+else echo "  FAIL  잠금재시도충돌(백업 브랜치 없음)"; FAIL=$((FAIL+1)); fi
+check "잠금재시도충돌(로그 CONFLICT → backup)" "CONFLICT → backup" "$LRLOG"
+check "잠금재시도충돌(로그에 첫 받기 stderr 원문)" "cannot lock ref" "$LRLOG"
+check "잠금재시도충돌(로그에 재시도 stderr 원문)" "could not apply" "$LRLOG"
+if printf '%s' "$LRLOG" | grep -q "pull FAIL \[잠금"; then
+  echo "  FAIL  잠금재시도충돌(옛 기록 「pull FAIL [잠금]」 잔존 — 충돌을 잠금 실패로 기록)"; FAIL=$((FAIL+1))
+else echo "  PASS  잠금재시도충돌(충돌을 잠금 실패로 기록하지 않음)"; PASS=$((PASS+1)); fi
+
+# ⓑ 대조군 — 첫 받기 잠금 실패 → 청소 후 재시도 성공(충돌 없음). 종전 동작이 그대로여야 한다
+lr_mk b other
+O="$(lr_run b)"
+check "잠금재시도충돌(대조군: 재시도 성공 유지)" "잠금 청소 후 재시도 성공" "$O"
+if printf '%s' "$O" | grep -q "충돌 감지" || [ -n "$(git -C "$LR/b/work" branch --list 'backup/sync-*' 2>/dev/null)" ]; then
+  echo "  FAIL  잠금재시도충돌(대조군: 충돌이 아닌데 백업 처리)"; FAIL=$((FAIL+1))
+else echo "  PASS  잠금재시도충돌(대조군: 백업 처리 없음)"; PASS=$((PASS+1)); fi
+if [ "$(git -C "$LR/b/work" symbolic-ref --short HEAD 2>/dev/null)" = main ] \
+   && git -C "$LR/b/work" merge-base --is-ancestor origin/main HEAD 2>/dev/null; then
+  echo "  PASS  잠금재시도충돌(대조군: 원격 위로 받기 완료)"; PASS=$((PASS+1))
+else echo "  FAIL  잠금재시도충돌(대조군: 받기 결과가 원격을 포함하지 않음)"; FAIL=$((FAIL+1)); fi
+
+echo ""
+echo "[12/12] feedback-review-moment — 채팅으로 여러 선택을 물을 때만 되돌려 보내고, 그 밖에는 조용히 통과하는가 (2026-10-01 신설)"
 # 배경: 질문 페이지 4회차 결정(R4-1 ③ 「그 순간에만 알림」) — 매 입력 안내 대신 응답 종료(Stop) 시점에
 #   답변 글을 보고 「고르라는 질문」이 채팅에 늘어놓였을 때만 {"decision":"block"} 로 되돌려 보낸다.
 #   글 모양 판정이라 놓침·오탐이 함께 위험하다 — 걸려야 할 것·걸리면 안 될 것·항상 통과해야 할 것을 함께 단언한다.
@@ -640,11 +719,62 @@ import json, sys
 d = json.load(open(sys.argv[1], encoding="utf-8"))
 stop = [h.get("command", "") for g in d["hooks"].get("Stop", []) for h in g.get("hooks", [])]
 ups = [h.get("command", "") for g in d["hooks"].get("UserPromptSubmit", []) for h in g.get("hooks", [])]
-ok = any(c.endswith("/hooks/feedback-review-moment.sh") for c in stop) and not any("feedback-review-remind" in c for c in ups)
+ok = any(c.replace('"', "").endswith("/hooks/feedback-review-moment.sh") for c in stop) and not any("feedback-review-remind" in c for c in ups)
 sys.exit(0 if ok else 1)
 PY
 then echo "  PASS  질문페이지순간(Stop 배선 · 옛 매 입력 배선 없음)"; PASS=$((PASS+1))
 else echo "  FAIL  질문페이지순간(hooks.json Stop 배선 없음 또는 옛 매 입력 배선 남음)"; FAIL=$((FAIL+1)); fi
+
+# ⛔ 공백 든 플러그인 루트 — 훅 명령은 따옴표로 감싸져 있어야 한다 (2026-10-07 신설)
+#    배경(실사고): 데스크톱 앱은 ${CLAUDE_PLUGIN_ROOT} 를 경로 그대로 문장에 끼워 넣는다. 그 경로에 공백이 있으면
+#    (예: ~/Library/Application Support/Claude/…) 따옴표 없는 명령은 공백에서 쪼개져 `command not found`(exit 127)가 된다.
+#    이정미 책임 PC 에서 07-07 부터 훅 전부가 이렇게 죽어 있었다(09-15 제보). 이 시험이 없어서 두 번 수정 뒤에도 새 훅이 따옴표 없이 추가됐다.
+#    진단: 워크스페이스 참고자료/리포트/2026-09-15-플러그인-훅-공백경로-미발화-데스크톱앱-진단.md
+#    방법: 훅 파일을 가짜(성공하면 ok 출력)로 바꿔 공백 든 경로에 두고, hooks.json 의 명령 문자열을 실제 훅 실행처럼 쉘에 넣는다.
+#    ⛔ 진짜 훅(동기화·차단형)은 실행하지 않는다 — 가짜 스크립트만 돈다.
+echo ""
+echo "[공백 루트] hooks.json 의 모든 명령이 공백·한글 든 플러그인 경로에서 실행되는가"
+SPROOT="$TMP/공백 루트/Application Support/plugin"
+SPCMDS="$TMP/space-cmds.txt"
+mkdir -p "$SPROOT/hooks"
+SPN="$(python3 -B - "$HERE/hooks.json" "$SPROOT" "$SPCMDS" <<'PY'
+import json, os, re, sys
+src, root, out = sys.argv[1:4]
+d = json.load(open(src, encoding="utf-8"))
+cmds = []
+def walk(o):
+    if isinstance(o, dict):
+        if isinstance(o.get("command"), str):
+            cmds.append(o["command"])
+        for v in o.values():
+            walk(v)
+    elif isinstance(o, list):
+        for v in o:
+            walk(v)
+walk(d)
+for n in sorted({re.search(r"/hooks/([^ \"]+)", c).group(1) for c in cmds}):
+    p = os.path.join(root, "hooks", n)
+    with open(p, "w") as f:
+        f.write("#!/bin/bash\nprintf ok\n")
+    os.chmod(p, 0o755)
+with open(out, "w", encoding="utf-8") as f:
+    for c in cmds:
+        f.write(c.replace("${CLAUDE_PLUGIN_ROOT}", root) + "\n")
+print(len(cmds))
+PY
+)"
+SPBAD=0
+while IFS= read -r spcmd; do
+  [ -n "$spcmd" ] || continue
+  spout="$(bash -c "$spcmd" </dev/null 2>&1)"
+  [ "$spout" = "ok" ] || { echo "  FAIL  공백 루트 — 실행 안 됨: ${spcmd#"$SPROOT"/} → ${spout:0:60}"; SPBAD=$((SPBAD+1)); }
+done < "$SPCMDS"
+if [ "${SPN:-0}" -gt 0 ] && [ "$SPBAD" -eq 0 ]; then echo "  PASS  공백 루트(명령 ${SPN}개 모두 실행)"; PASS=$((PASS+1))
+else echo "  FAIL  공백 루트(명령 ${SPN:-0}개 중 ${SPBAD}개 실패 — hooks.json 의 command 는 \"\${CLAUDE_PLUGIN_ROOT}/hooks/….sh\" 처럼 따옴표로 감싼다)"; FAIL=$((FAIL+1)); fi
+# 음성 대조군 — 따옴표를 벗기면 이 시험이 실제로 실패를 잡아내는가(잡지 못하면 위 PASS 는 의미가 없다)
+SPFIRST="$(head -1 "$SPCMDS")"
+SPNEG="$(bash -c "${SPFIRST//\"/}" </dev/null 2>&1; echo "rc=$?")"
+check "공백 루트(음성 대조군 — 따옴표 없는 명령은 127)" "rc=127" "$SPNEG"
 
 echo ""
 echo "결과: PASS $PASS · FAIL $FAIL"
