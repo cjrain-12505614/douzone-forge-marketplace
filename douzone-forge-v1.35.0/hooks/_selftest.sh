@@ -54,7 +54,7 @@ check() { # $1=이름 $2=기대 문자열 $3=실제 출력
 
 # 격리 전제 검증 — 격리가 안 먹으면(GIT_CONFIG_GLOBAL 은 git 2.32+) 아래 시험이 계측으로 새거나
 # 기기마다 갈린다. 조용히 통과시키지 않고 여기서 드러낸다.
-echo "[0/11] git 설정 격리 — 시험 저장소가 PC 의 git 설정을 읽지 않는가 (v1.29.2)"
+echo "[0/16] git 설정 격리 — 시험 저장소가 PC 의 git 설정을 읽지 않는가 (v1.29.2)"
 ISO_PROBE="$TMP/iso-probe.git"
 git init -q --bare "$ISO_PROBE" >/dev/null 2>&1
 if [ -z "$(git -C "$ISO_PROBE" config --get core.hooksPath 2>/dev/null)" ]; then
@@ -68,7 +68,7 @@ else
   echo "  FAIL  격리(새 저장소 기본 분기: $(cat "$ISO_PROBE/HEAD" 2>/dev/null) — 기기마다 결과가 갈릴 수 있음)"; FAIL=$((FAIL+1))
 fi
 
-echo "[1/11] link-integrity-check — 깨진 링크 md 에서 경고가 나오는가"
+echo "[1/16] link-integrity-check — 깨진 링크 md 에서 경고가 나오는가"
 BROKEN_MD="$TMP/broken.md"
 printf '[존재하지 않는 파일](./no-such-file-xyz.md)\n' > "$BROKEN_MD"
 OUT="$(json Write "$BROKEN_MD" | bash "$HERE/link-integrity-check.sh" 2>&1 || true)"
@@ -76,7 +76,7 @@ check "link-integrity-check(발동)" "깨진 링크" "$OUT"
 OUT2="$(json Write "$TMP/ok.txt" | bash "$HERE/link-integrity-check.sh" 2>&1 || true)"
 [ -z "$OUT2" ] && { echo "  PASS  link-integrity-check(비대상 무음)"; PASS=$((PASS+1)); } || { echo "  FAIL  link-integrity-check(비대상인데 출력)"; FAIL=$((FAIL+1)); }
 
-echo "[2/11] code-quality-reminder — 게이트 켜짐 + 확장자별 체크리스트가 나오는가"
+echo "[2/16] code-quality-reminder — 게이트 켜짐 + 확장자별 체크리스트가 나오는가"
 OUT="$(json Edit "$TMP/Sample.java" | FORGE_DEV_HOOKS=1 bash "$HERE/code-quality-reminder.sh" 2>&1 || true)"
 check "code-quality-reminder(.java 발동)" "코드 품질" "$OUT"
 # v1.20.0 퍼블리싱 계열 확대 — 코드 계열(.js)과 마크업·스타일 계열(.scss)이 각각 맞는 체크리스트를 내는가
@@ -92,11 +92,11 @@ OUT2="$(json Edit "$TMP/note.md" | FORGE_DEV_HOOKS=1 bash "$HERE/code-quality-re
 OUT2="$(json Edit "$TMP/Sample.java" | FORGE_DEV_HOOKS=0 bash "$HERE/code-quality-reminder.sh" 2>&1 || true)"
 [ -z "$OUT2" ] && { echo "  PASS  code-quality-reminder(게이트 꺼짐 무음)"; PASS=$((PASS+1)); } || { echo "  FAIL  code-quality-reminder(게이트 꺼짐인데 출력)"; FAIL=$((FAIL+1)); }
 
-echo "[3/11] security-auto-trigger — 보안 파일명에서 경고가 나오는가"
+echo "[3/16] security-auto-trigger — 보안 파일명에서 경고가 나오는가"
 OUT="$(json Edit "$TMP/AuthService.java" | FORGE_DEV_HOOKS=1 bash "$HERE/security-auto-trigger.sh" 2>&1 || true)"
 check "security-auto-trigger(발동)" "보안 민감" "$OUT"
 
-echo "[4/11] build-verify-reminder — 5회째 편집에서 리마인더가 나오는가"
+echo "[4/16] build-verify-reminder — 5회째 편집에서 리마인더가 나오는가"
 COUNTER="/tmp/.forge-edit-counter"
 SAVED=""; [ -f "$COUNTER" ] && SAVED="$(cat "$COUNTER")"
 echo 4 > "$COUNTER"
@@ -116,7 +116,7 @@ OUT2="$(json Edit "$TMP/note.md" | FORGE_DEV_HOOKS=1 bash "$HERE/build-verify-re
 if [ -n "$SAVED" ]; then echo "$SAVED" > "$COUNTER"; else rm -f "$COUNTER"; fi
 
 echo ""
-echo "[5/11] link-integrity-scan — 전수 스캔이 기준선·증가를 잡는가 (2026-08-13 신설)"
+echo "[5/16] link-integrity-scan — 전수 스캔이 기준선·증가를 잡는가 (2026-08-13 신설)"
 # 시험 대상은 「발동하는가」가 아니라 **「거짓 통과하지 않는가」**다.
 # 임시 저장소는 반드시 워크스페이스 밖에 만든다 — dz-sync 가 푸시해 버린다.
 SCANWS="$TMP/scanws"
@@ -158,7 +158,7 @@ else
 fi
 
 echo ""
-echo "[6/11] dz-gitlab-sync 대량 되돌림 가드 — 자산화를 지우는 커밋을 막는가 (v1.27.0)"
+echo "[6/16] dz-gitlab-sync 대량 되돌림 가드 — 자산화를 지우는 커밋을 막는가 (v1.27.0)"
 # 배경(실사고 2026-08-27): 중간에 죽은 `git pull` 이 작업트리만 원격판으로 덮어, 내 자산화를
 #   지우는 커밋이 대기 상태로 놓였다. 20시간 동안 어느 화면에도 뜨지 않았다.
 GT="$TMP/guard"; mkdir -p "$GT"
@@ -231,7 +231,7 @@ else
   echo "  FAIL  대량되돌림가드(우회해도 안 됨)"; FAIL=$((FAIL+1))
 fi
 
-echo "[7/11] dz-gitlab-sync 연속 실패 환기 — 3회째에 방치를 알리는가 (v1.28.0)"
+echo "[7/16] dz-gitlab-sync 연속 실패 환기 — 3회째에 방치를 알리는가 (v1.28.0)"
 # 배경(실사고 2026-09-07): 같은 파일 끝을 무인 모니터 루틴과 대화형 세션이 각각 이어 붙여
 #   10:24~16:22 약 6시간, 18회 연속 같은 지점에서 멈췄다. 충돌 자체보다 「아무도 몰랐다」가 피해였다.
 ST="$TMP/streak"; mkdir -p "$ST"
@@ -314,7 +314,7 @@ else
 fi
 
 echo ""
-echo "[8/11] dz-gitlab-sync 계측 누수 자가 감지 — 훅 대행·놓친 커밋·고착 안내 (v1.28.1)"
+echo "[8/16] dz-gitlab-sync 계측 누수 자가 감지 — 훅 대행·놓친 커밋·고착 안내 (v1.28.1)"
 # 배경(2026-09-08): forge 는 core.hooksPath 로 훅 경로를 독점하므로 Litmus(사내 AI 계측) 전역 훅이
 #   통째로 무시되고, forge 가 대신 불러 준다. 그 대행이 4종 중 3종뿐이었고(post-merge 누락)
 #   **대조하는 장치가 없어 3개월 넘게 조용히 새어 나갔다.** 이 절이 그 대조를 회귀로 고정한다.
@@ -427,7 +427,7 @@ if [ "$(find "$LK/lock2/.git" -name '*.lock' | wc -l | tr -d ' ')" = "1" ]; then
 else echo "  FAIL  고착중잠금청소(신선한 잠금을 지움)"; FAIL=$((FAIL+1)); fi
 
 echo ""
-echo "[9/11] dz-gitlab-sync A등급 고착 자동 복구 — 껍데기만 치우고 위험한 것은 손대지 않는가 (v1.29.0)"
+echo "[9/16] dz-gitlab-sync A등급 고착 자동 복구 — 껍데기만 치우고 위험한 것은 손대지 않는가 (v1.29.0)"
 # 배경(2026-09-08 차민수 수석 지적): 「알리기만」이 실패했다 — 22일·17시간 30분·15시간 30분 방치.
 #   증상 인원이 기획·설계 직군이라 복구 절차(--quit → switch)를 밟기 어렵다.
 # ⛔ 그러나 2026-08-27 사고에서 잔해는 **고장이면서 동시에 안전장치**였다. 그래서 껍데기만 치운다.
@@ -525,7 +525,7 @@ else
 fi
 
 echo ""
-echo "[10/11] dz-gitlab-sync 고착 안내 — 「원격에 아직 없는 내 커밋」을 제대로 세는가 (v1.29.1)"
+echo "[10/16] dz-gitlab-sync 고착 안내 — 「원격에 아직 없는 내 커밋」을 제대로 세는가 (v1.29.1)"
 # 배경(실사고 2026-09-11 맥미니B): 리베이스가 멈추면 HEAD 는 원격 커밋(onto) 위에 앉고 내 커밋은
 #   orig-head 쪽에만 있다. 종전에는 origin..HEAD 로 세서 **늘 0** 이 나왔다 — 원격에 없는 97줄이
 #   43시간 매달려 있는데 훅은 「미푸시 0건」이라 알렸다. 이 절이 그 사각을 회귀로 막는다.
@@ -578,7 +578,86 @@ if printf '%s' "$O" | grep -q "미푸시"; then
 else echo "  PASS  원격미반영(옛 문구 「미푸시」 제거)"; PASS=$((PASS+1)); fi
 
 echo ""
-echo "[11/11] feedback-review-moment — 채팅으로 여러 선택을 물을 때만 되돌려 보내고, 그 밖에는 조용히 통과하는가 (2026-10-01 신설)"
+echo "[11/16] dz-gitlab-sync 잠금 재시도 충돌 — 첫 받기가 잠금으로 실패하고 재시도가 충돌로 멈추면 백업 처리로 가는가 (v1.33.5)"
+# 배경(실사고 2026-11-06 맥북 251): 13:01:45 받기가 내용 충돌로 멈췄는데 로그에는 `pull FAIL [잠금(ref lock)]`
+#   만 남고 `CONFLICT → backup` 이 없었다 → rebase --abort 가 불리지 않아 5일간 분리된 HEAD 로 동기화가 멈췄다.
+#   종전 코드는 「잠금 청소 후 1회 재시도」가 충돌로 멈춰도 rebase 잔해를 보지 않고 「기타 실패(3)」로 빠졌다.
+#   (첫 stderr 원문이 남지 않아 이 경로는 가장 유력한 추정이다 — 그래서 이번 판부터 원문을 로그에 남긴다)
+#   경위: 워크스페이스 참고자료/리포트/2026-11-11-forge-잠금재시도-충돌rebase-방치-5일-동기화중단-복구.md
+# 재현: PATH 맨 앞의 git 대리 실행기가 **첫 pull 직전에만** 오래된 ref 잠금을 심고 나머지는 진짜 git 에 넘긴다.
+#   → 진짜 git 이 진짜 「cannot lock ref」로 실패 → 훅이 잠금을 청소하고 재시도 → 재시도는 진짜 내용 충돌로 멈춘다.
+# ⚠️ 이 기기에서 다른 git pull·fetch 가 도는 순간에 돌리면 훅이 잠금 청소를 건너뛰어(정상 동작 보호) ⓐ 가 FAIL 한다.
+LR="$TMP/lockretry"; mkdir -p "$LR/shim"
+LR_REAL_GIT="$(command -v git)"
+cat > "$LR/shim/git" <<EOS
+#!/usr/bin/env bash
+for a in "\$@"; do
+  if [ "\$a" = pull ] && [ -n "\${LR_PLANT:-}" ] && [ ! -e "\$LR_PLANT" ]; then
+    : > "\$LR_PLANT"
+    gd="\$("$LR_REAL_GIT" rev-parse --git-dir)"
+    mkdir -p "\$gd/refs/remotes/origin"
+    : > "\$gd/refs/remotes/origin/main.lock"
+    touch -t 202001010000 "\$gd/refs/remotes/origin/main.lock"
+    break
+  fi
+done
+exec "$LR_REAL_GIT" "\$@"
+EOS
+chmod +x "$LR/shim/git"
+lr_mk() {   # $1=시나리오 $2=same(같은 줄 충돌)|other(다른 파일 — 충돌 없음)
+  ( set -e; rm -rf "$LR/$1"; mkdir -p "$LR/$1"; cd "$LR/$1"
+    git init -q --bare douzone-forge.git
+    git clone -q "$LR/$1/douzone-forge.git" work 2>/dev/null; cd work
+    git config user.name '[UC]시험'; git config user.email t@t
+    printf '_개인/\n' > .gitignore; echo base > timeline.md
+    git add -A; git commit -qm base; git branch -M main; git push -q -u origin main
+    mkdir -p _개인
+    cd ..; git clone -q douzone-forge.git other 2>/dev/null; cd other
+    git config user.name o; git config user.email o@o
+    if [ "$2" = same ]; then echo "원격 줄" >> timeline.md; else echo r > r.txt; fi
+    git add -A; git commit -qm remote; git push -q origin main
+    cd ../work; echo "내 줄" >> timeline.md; git commit -qam local ) >/dev/null 2>&1
+}
+lr_run() { env PATH="$LR/shim:$PATH" LR_PLANT="$LR/$1/planted" CLAUDE_PROJECT_DIR="$LR/$1/work" \
+           bash "$HERE/dz-gitlab-sync.sh" pull 2>&1 || true; }
+
+# ⓐ 현장 모양 — 첫 받기 잠금 실패 → 청소 후 재시도가 충돌로 멈춤
+lr_mk a same
+O="$(lr_run a)"
+LRLOG="$(cat "$LR/a/work/_개인/sync-log.md" 2>/dev/null || true)"
+check "잠금재시도충돌(전제: 첫 받기 잠금 실패 → 재시도 갈래 진입)" "잠금으로 보입니다" "$O"
+check "잠금재시도충돌(충돌 처리로 감)" "충돌 감지" "$O"
+if [ -d "$LR/a/work/.git/rebase-merge" ] || [ -d "$LR/a/work/.git/rebase-apply" ]; then
+  echo "  FAIL  잠금재시도충돌(rebase 잔해 방치 — 분리된 HEAD 고착)"; FAIL=$((FAIL+1))
+else echo "  PASS  잠금재시도충돌(rebase 잔해 정리)"; PASS=$((PASS+1)); fi
+if [ "$(git -C "$LR/a/work" symbolic-ref --short HEAD 2>/dev/null)" = main ] \
+   && [ "$(git -C "$LR/a/work" log -1 --format=%s 2>/dev/null)" = local ]; then
+  echo "  PASS  잠금재시도충돌(main 복귀·내 커밋 보존)"; PASS=$((PASS+1))
+else echo "  FAIL  잠금재시도충돌(main 복귀 안 됨 또는 내 커밋 유실)"; FAIL=$((FAIL+1)); fi
+if [ -n "$(git -C "$LR/a/work" branch --list 'backup/sync-*' 2>/dev/null)" ]; then
+  echo "  PASS  잠금재시도충돌(백업 브랜치 생성)"; PASS=$((PASS+1))
+else echo "  FAIL  잠금재시도충돌(백업 브랜치 없음)"; FAIL=$((FAIL+1)); fi
+check "잠금재시도충돌(로그 CONFLICT → backup)" "CONFLICT → backup" "$LRLOG"
+check "잠금재시도충돌(로그에 첫 받기 stderr 원문)" "cannot lock ref" "$LRLOG"
+check "잠금재시도충돌(로그에 재시도 stderr 원문)" "could not apply" "$LRLOG"
+if printf '%s' "$LRLOG" | grep -q "pull FAIL \[잠금"; then
+  echo "  FAIL  잠금재시도충돌(옛 기록 「pull FAIL [잠금]」 잔존 — 충돌을 잠금 실패로 기록)"; FAIL=$((FAIL+1))
+else echo "  PASS  잠금재시도충돌(충돌을 잠금 실패로 기록하지 않음)"; PASS=$((PASS+1)); fi
+
+# ⓑ 대조군 — 첫 받기 잠금 실패 → 청소 후 재시도 성공(충돌 없음). 종전 동작이 그대로여야 한다
+lr_mk b other
+O="$(lr_run b)"
+check "잠금재시도충돌(대조군: 재시도 성공 유지)" "잠금 청소 후 재시도 성공" "$O"
+if printf '%s' "$O" | grep -q "충돌 감지" || [ -n "$(git -C "$LR/b/work" branch --list 'backup/sync-*' 2>/dev/null)" ]; then
+  echo "  FAIL  잠금재시도충돌(대조군: 충돌이 아닌데 백업 처리)"; FAIL=$((FAIL+1))
+else echo "  PASS  잠금재시도충돌(대조군: 백업 처리 없음)"; PASS=$((PASS+1)); fi
+if [ "$(git -C "$LR/b/work" symbolic-ref --short HEAD 2>/dev/null)" = main ] \
+   && git -C "$LR/b/work" merge-base --is-ancestor origin/main HEAD 2>/dev/null; then
+  echo "  PASS  잠금재시도충돌(대조군: 원격 위로 받기 완료)"; PASS=$((PASS+1))
+else echo "  FAIL  잠금재시도충돌(대조군: 받기 결과가 원격을 포함하지 않음)"; FAIL=$((FAIL+1)); fi
+
+echo ""
+echo "[12/16] feedback-review-moment — 채팅으로 여러 선택을 물을 때만 되돌려 보내고, 그 밖에는 조용히 통과하는가 (2026-10-01 신설)"
 # 배경: 질문 페이지 4회차 결정(R4-1 ③ 「그 순간에만 알림」) — 매 입력 안내 대신 응답 종료(Stop) 시점에
 #   답변 글을 보고 「고르라는 질문」이 채팅에 늘어놓였을 때만 {"decision":"block"} 로 되돌려 보낸다.
 #   글 모양 판정이라 놓침·오탐이 함께 위험하다 — 걸려야 할 것·걸리면 안 될 것·항상 통과해야 할 것을 함께 단언한다.
@@ -653,6 +732,300 @@ else echo "  FAIL  질문페이지순간(hooks.json Stop 배선 없음 또는 �
 #    진단: 워크스페이스 참고자료/리포트/2026-09-15-플러그인-훅-공백경로-미발화-데스크톱앱-진단.md
 #    방법: 훅 파일을 가짜(성공하면 ok 출력)로 바꿔 공백 든 경로에 두고, hooks.json 의 명령 문자열을 실제 훅 실행처럼 쉘에 넣는다.
 #    ⛔ 진짜 훅(동기화·차단형)은 실행하지 않는다 — 가짜 스크립트만 돈다.
+
+echo ""
+echo "[13/16] dz-gitlab-sync 병합 받기 — 원격에 없는 병합 커밋이 있으면 rebase 대신 병합으로 받는가 (v1.34.0)"
+# 배경(실사고 2026-11-27 A1): 손으로 충돌을 풀어 만든 병합 커밋을 못 올린 채 두자, rebase 받기가 병합을 버리고
+#   원래 충돌 커밋을 재적용해 매 회차 같은 자리에서 충돌 → 영원히 못 올라감(7시간 정지).
+#   `--rebase=merges` 도 같은 충돌이 난다(실험 확인) — 그래서 그 회차만 병합 받기로 바꾼다.
+#   경위: 워크스페이스 참고자료/리포트/2026-11-27-A1-forge-로컬병합커밋-rebase받기-영구충돌-분리HEAD-진단.md
+MG="$TMP/mergepull"; mkdir -p "$MG"
+mg_mk() {   # $1=시나리오 $2=merge(손으로 푼 병합 커밋을 못 올린 상태)|plain(병합 커밋 없음 · 내 변경은 다른 파일 — 충돌 없음)
+  ( set -e; rm -rf "$MG/$1"; mkdir -p "$MG/$1"; cd "$MG/$1"
+    git init -q --bare douzone-forge.git
+    git clone -q "$MG/$1/douzone-forge.git" work 2>/dev/null; cd work
+    git config user.name '[UC]시험'; git config user.email t@t
+    printf '_개인/\n' > .gitignore; echo base > tl.md
+    git add -A; git commit -qm base; git branch -M main; git push -q -u origin main
+    mkdir -p _개인
+    cd ..; git clone -q douzone-forge.git other 2>/dev/null; cd other
+    git config user.name o; git config user.email o@o
+    echo "원격1" >> tl.md; git commit -qam r1; git push -q origin main
+    cd ../work
+    if [ "$2" = plain ]; then echo "내1" > mine.txt; git add -A; git commit -qm l1
+    else echo "내1" >> tl.md; git commit -qam l1; fi
+    if [ "$2" = merge ]; then
+      git fetch -q; git merge -q origin/main >/dev/null 2>&1 || true
+      printf 'base\n내1\n원격1\n' > tl.md; git add tl.md; git commit -qm "merge: 손으로 푼 충돌"
+    fi
+    cd ../other; echo x > other.txt; git add -A; git commit -qm r2; git push -q origin main ) >/dev/null 2>&1
+}
+mg_run() { env CLAUDE_PROJECT_DIR="$MG/$1/work" bash "$HERE/dz-gitlab-sync.sh" sync 2>&1 || true; }
+
+# ⓐ 현장 모양 — 병합 커밋이 원격에 없음 + 원격 전진 → 충돌 없이 받고 올린다
+mg_mk a merge
+O="$(mg_run a)"; MGLOG="$(cat "$MG/a/work/_개인/sync-log.md" 2>/dev/null || true)"
+check "병합받기(병합 방식 선택 고지)" "병합으로 받습니다" "$O"
+check "병합받기(로그 pull mode=merge)" "pull mode=merge" "$MGLOG"
+check "병합받기(올리기 완료)" "GitLab 반영 완료" "$O"
+if [ "$(git -C "$MG/a/douzone-forge.git" show main:tl.md 2>/dev/null | tr '\n' '|')" = "base|내1|원격1|" ] \
+   && git -C "$MG/a/douzone-forge.git" cat-file -e main:other.txt 2>/dev/null; then
+  echo "  PASS  병합받기(손으로 푼 해결 보존 + 원격 변경 포함)"; PASS=$((PASS+1))
+else echo "  FAIL  병합받기(원격 결과가 해결본·원격 변경을 모두 담지 않음)"; FAIL=$((FAIL+1)); fi
+if [ -z "$(git -C "$MG/a/work" branch --list 'backup/sync-*')" ] && ! printf '%s' "$O" | grep -q "충돌 감지"; then
+  echo "  PASS  병합받기(충돌·백업 브랜치 없음 — 종전엔 매 회차 충돌)"; PASS=$((PASS+1))
+else echo "  FAIL  병합받기(여전히 충돌 처리로 감)"; FAIL=$((FAIL+1)); fi
+
+# ⓑ 대조군 — 병합 커밋이 없으면 종전대로 rebase (전 임직원 이력에 병합 커밋이 늘지 않는다)
+mg_mk b plain
+O="$(mg_run b)"
+if printf '%s' "$O" | grep -q "병합으로 받습니다"; then
+  echo "  FAIL  병합받기(대조군: 병합 커밋 없는데 병합 방식)"; FAIL=$((FAIL+1))
+else echo "  PASS  병합받기(대조군: rebase 유지)"; PASS=$((PASS+1)); fi
+if [ "$(git -C "$MG/b/douzone-forge.git" rev-list --merges --count main 2>/dev/null)" = 0 ] \
+   && [ "$(git -C "$MG/b/douzone-forge.git" log -1 --format=%s main 2>/dev/null)" = l1 ]; then
+  echo "  PASS  병합받기(대조군: 원격 이력 일직선 · 내 커밋 맨 위)"; PASS=$((PASS+1))
+else echo "  FAIL  병합받기(대조군: 원격 이력이 일직선이 아님)"; FAIL=$((FAIL+1)); fi
+
+# ⓒ 병합 받기가 진짜 충돌로 멈추면 — 병합 잔해를 걷고 백업 처리(종전 충돌 처리와 같은 결과)
+mg_mk c merge
+( cd "$MG/c/other"; git pull -q; echo "원격 충돌 줄" >> tl.md; git commit -qam r3; git push -q origin main
+  cd ../work; echo "내 충돌 줄" >> tl.md; git commit -qam l2 ) >/dev/null 2>&1
+O="$(mg_run c)"
+check "병합받기충돌(충돌 처리로 감)" "충돌 감지" "$O"
+if [ ! -e "$MG/c/work/.git/MERGE_HEAD" ] && [ -z "$(git -C "$MG/c/work" ls-files -u)" ] \
+   && [ "$(git -C "$MG/c/work" log -1 --format=%s 2>/dev/null)" = l2 ] \
+   && [ -n "$(git -C "$MG/c/work" branch --list 'backup/sync-*')" ]; then
+  echo "  PASS  병합받기충돌(병합 잔해 정리 · 내 커밋 보존 · 백업 브랜치)"; PASS=$((PASS+1))
+else echo "  FAIL  병합받기충돌(잔해 남음 또는 내 커밋 유실 또는 백업 없음)"; FAIL=$((FAIL+1)); fi
+
+# ⓓ 중단된 병합 잔해(MERGE_HEAD)는 자동 복구(로컬 판 채택)로 닫지 않고 멈춘다
+mg_mk d plain
+( cd "$MG/d/work"; echo "내 충돌 줄" >> tl.md; git commit -qam l2
+  git fetch -q; git merge origin/main ) >/dev/null 2>&1
+if [ -e "$MG/d/work/.git/MERGE_HEAD" ]; then echo "  PASS  병합잔해(전제: MERGE_HEAD·미해결 조성)"; PASS=$((PASS+1))
+else echo "  FAIL  병합잔해(전제 조성 실패 — 아래를 믿지 말 것)"; FAIL=$((FAIL+1)); fi
+O="$(mg_run d)"
+check "병합잔해(멈추고 알림)" "중단된 병합 잔해" "$O"
+if [ -e "$MG/d/work/.git/MERGE_HEAD" ] && [ -n "$(git -C "$MG/d/work" ls-files -u)" ]; then
+  echo "  PASS  병합잔해(자동 복구가 로컬 판으로 닫지 않음)"; PASS=$((PASS+1))
+else echo "  FAIL  병합잔해(잔해가 자동으로 닫힘 — 원격 쪽 변경 유실 위험)"; FAIL=$((FAIL+1)); fi
+
+echo ""
+echo "[14/16] dz-gitlab-sync 동시 실행 잠금 — 같은 저장소에서 두 실행이 겹치지 않는가 (v1.34.0)"
+# 배경(실측 2026-11-27 A1): 대화 세션·매시 예약 루틴의 훅이 같은 저장소에서 동시에 돌아
+#   `fatal: Cannot rebase onto multiple branches` 가 났고, 같은 날 받기 두 건이 중간에 죽어
+#   작업트리 덮기·분리된 HEAD 를 남겼다. 잠금이 없었다.
+RL="$TMP/runlock"; mkdir -p "$RL"
+rl_mk() { MG="$RL" mg_mk "$1" plain; }   # 제자리에 만든다(옮기면 원격 경로가 끊긴다)
+rl_run() { local d="$1"; shift; env CLAUDE_PROJECT_DIR="$RL/$d/work" "$@" bash "$HERE/dz-gitlab-sync.sh" sync 2>&1 || true; }
+
+# ⓐ 살아 있는 실행이 잡고 있으면 건너뛰고, 실패로 세지 않는다
+rl_mk a; sleep 30 & RL_LIVE=$!
+mkdir "$RL/a/work/.git/dz-sync.run"; echo "$RL_LIVE" > "$RL/a/work/.git/dz-sync.run/pid"; date +%s > "$RL/a/work/.git/dz-sync.run/since"
+O="$(rl_run a)"; RLLOG="$(cat "$RL/a/work/_개인/sync-log.md" 2>/dev/null || true)"
+check "동시실행잠금(살아 있는 실행 → 건너뜀)" "다른 동기화가 이 저장소에서 실행 중" "$O"
+check "동시실행잠금(로그 SKIP busy)" "SKIP busy" "$RLLOG"
+if [ ! -f "$RL/a/work/.git/dz-sync-fail-streak" ] && [ -d "$RL/a/work/.git/dz-sync.run" ] \
+   && [ "$(git -C "$RL/a/work" log -1 --format=%s)" = l1 ] && [ "$(git -C "$RL/a/douzone-forge.git" log -1 --format=%s main)" = r2 ]; then
+  echo "  PASS  동시실행잠금(실패로 안 셈 · 남의 잠금 보존 · 아무 git 작업 안 함)"; PASS=$((PASS+1))
+else echo "  FAIL  동시실행잠금(건너뛰었어야 할 회차가 무언가를 했거나 실패로 셈)"; FAIL=$((FAIL+1)); fi
+kill "$RL_LIVE" 2>/dev/null; wait "$RL_LIVE" 2>/dev/null
+
+# ⓑ 주인이 죽은 잠금(SIGKILL 로 정리 못 함)은 회수하고 정상 진행
+rl_mk b; sh -c 'exit 0' & RL_DEAD=$!; wait "$RL_DEAD" 2>/dev/null
+mkdir "$RL/b/work/.git/dz-sync.run"; echo "$RL_DEAD" > "$RL/b/work/.git/dz-sync.run/pid"; date +%s > "$RL/b/work/.git/dz-sync.run/since"
+O="$(rl_run b)"; RLLOG="$(cat "$RL/b/work/_개인/sync-log.md" 2>/dev/null || true)"
+check "동시실행잠금(죽은 잠금 회수 기록)" "죽은 잠금 회수" "$RLLOG"
+check "동시실행잠금(회수 뒤 정상 동기화)" "GitLab 반영 완료" "$O"
+if [ ! -e "$RL/b/work/.git/dz-sync.run" ]; then echo "  PASS  동시실행잠금(끝나면 잠금 해제)"; PASS=$((PASS+1))
+else echo "  FAIL  동시실행잠금(끝났는데 잠금이 남음 — 다음 회차가 막힘)"; FAIL=$((FAIL+1)); fi
+
+# ⓒ 살아 있어도 너무 오래된 잠금(멈춘 실행)은 회수
+rl_mk c; sleep 30 & RL_HUNG=$!
+mkdir "$RL/c/work/.git/dz-sync.run"; echo "$RL_HUNG" > "$RL/c/work/.git/dz-sync.run/pid"; echo $(( $(date +%s) - 1000 )) > "$RL/c/work/.git/dz-sync.run/since"
+O="$(rl_run c)"
+check "동시실행잠금(오래 멈춘 잠금 회수 후 진행)" "GitLab 반영 완료" "$O"
+kill "$RL_HUNG" 2>/dev/null; wait "$RL_HUNG" 2>/dev/null
+
+# ⓓ 실제로 두 실행을 겹친다 — 첫 실행의 받기를 git 대리 실행기로 3초 붙잡아 두는 사이 두 번째가 돈다
+rl_mk d; mkdir -p "$RL/shim"
+RL_REAL_GIT="$(command -v git)"
+cat > "$RL/shim/git" <<EOS
+#!/usr/bin/env bash
+for a in "\$@"; do [ "\$a" = pull ] && [ -n "\${RL_SLOW:-}" ] && { sleep 3; break; }; done
+exec "$RL_REAL_GIT" "\$@"
+EOS
+chmod +x "$RL/shim/git"
+( env PATH="$RL/shim:$PATH" RL_SLOW=1 CLAUDE_PROJECT_DIR="$RL/d/work" bash "$HERE/dz-gitlab-sync.sh" sync > "$RL/d/first.out" 2>&1 ) &
+RL_FIRST=$!
+for _i in 1 2 3 4 5 6 7 8 9 10; do [ -d "$RL/d/work/.git/dz-sync.run" ] && break; sleep 0.2; done
+O2="$(rl_run d)"
+wait "$RL_FIRST" 2>/dev/null; O1="$(cat "$RL/d/first.out")"
+check "동시실행잠금(겹친 두 번째 실행은 건너뜀)" "다른 동기화가 이 저장소에서 실행 중" "$O2"
+check "동시실행잠금(첫 실행은 끝까지 성공)" "GitLab 반영 완료" "$O1"
+if [ ! -e "$RL/d/work/.git/dz-sync.run" ] && [ -z "$(git -C "$RL/d/work" ls-files -u)" ] && ! [ -d "$RL/d/work/.git/rebase-merge" ]; then
+  echo "  PASS  동시실행잠금(겹친 뒤 잔해·잠금 없음)"; PASS=$((PASS+1))
+else echo "  FAIL  동시실행잠금(겹친 뒤 잔해 또는 잠금이 남음)"; FAIL=$((FAIL+1)); fi
+
+# ⓔ 끄기 스위치 — DZ_SYNC_RUNLOCK=0 이면 잠금을 보지 않는다(종전 동작)
+rl_mk e; sleep 30 & RL_LIVE2=$!
+mkdir "$RL/e/work/.git/dz-sync.run"; echo "$RL_LIVE2" > "$RL/e/work/.git/dz-sync.run/pid"; date +%s > "$RL/e/work/.git/dz-sync.run/since"
+O="$(rl_run e DZ_SYNC_RUNLOCK=0)"
+check "동시실행잠금(끄기 스위치 존중)" "GitLab 반영 완료" "$O"
+kill "$RL_LIVE2" 2>/dev/null; wait "$RL_LIVE2" 2>/dev/null
+
+echo ""
+echo "[15/16] dz-gitlab-sync 내 작업 되돌림 가드 · 착수 직후 죽은 받기 자동 복구 (v1.35.0)"
+# 배경(실사고 2026-11-27 A1): 죽은 받기가 작업트리를 원격 옛 판으로 덮은 사이 루틴이 정상 산출을 써 넣자
+#   11:09 자동 커밋이 원격 미반영 작업 20개 파일을 지웠다 — 비율 가드 ⓐ~ⓒ 는 정상 추가에 가려 빠져나갔다.
+#   같은 날 11:24:57 받기가 onto 로 옮겨 간 직후 죽어 분리된 HEAD 로 4시간 40분 멈췄다(명령 목록이 있어 껍데기 판별에 안 걸림).
+CG="$TMP/mineguard"; mkdir -p "$CG"
+cg_mk() {   # $1=시나리오 → 원격엔 big.txt 추가, 로컬엔 미반영 커밋 2건(a.md·b.md)
+  ( set -e; rm -rf "$CG/$1"; mkdir -p "$CG/$1"; cd "$CG/$1"
+    git init -q --bare douzone-forge.git
+    git clone -q "$CG/$1/douzone-forge.git" work 2>/dev/null; cd work
+    git config user.name '[UC]시험'; git config user.email t@t
+    printf '_개인/\n' > .gitignore; for p in p1 p2 p3 p4; do echo "$p 기준" > "$p.md"; done
+    git add -A; git commit -qm base; git branch -M main; git push -q -u origin main; mkdir -p _개인
+    cd ..; git clone -q douzone-forge.git other 2>/dev/null; cd other
+    git config user.name o; git config user.email o@o
+    seq 1 600 > big.txt; git add -A; git commit -qm "원격 대량 추가"; git push -q origin main
+    cd ../work; seq 1 20 | sed 's/^/회의록 /' > a.md; git add -A; git commit -qm "내 회의록"
+    seq 1 20 | sed 's/^/보고서 /' > b.md; git add -A; git commit -qm "내 보고서"; git fetch -q ) >/dev/null 2>&1
+}
+cg_run() { local d="$1"; shift; env CLAUDE_PROJECT_DIR="$CG/$d/work" "$@" bash "$HERE/dz-gitlab-sync.sh" sync 2>&1 || true; }
+
+# ⓐ 현장 모양 — 작업트리=원격 판(내 파일 2개 사라짐) + 같은 시간 루틴의 정상 산출(새 파일 300줄 · 기존 4개 수정)
+cg_mk a
+( cd "$CG/a/work"; git checkout -q origin/main -- .; rm -f a.md b.md; seq 1 300 > routine.md
+  for p in p1 p2 p3 p4; do echo "루틴 갱신" >> "$p.md"; done ) >/dev/null 2>&1
+# 전제(엔진 실행 전에 잰다) — 종전 가드 셋(비율)만으로는 이 모양을 못 잡는다는 것을 숫자로 확인
+CG_NUM="$(cd "$CG/a/work"; git add -A >/dev/null 2>&1; git diff --cached --numstat | awk '$1~/^[0-9]+$/{a+=$1} $2~/^[0-9]+$/{d+=$2} END{print a+0, d+0}'; git reset -q)"
+if [ "${CG_NUM% *}" -gt $(( ${CG_NUM#* } * 2 )) ]; then echo "  PASS  내작업가드(전제: 추가 줄이 삭제 줄을 가림 — ${CG_NUM% *} vs ${CG_NUM#* })"; PASS=$((PASS+1))
+else echo "  FAIL  내작업가드(전제 조성 실패 — 비율 가드에도 걸리는 모양)"; FAIL=$((FAIL+1)); fi
+
+CG_HEAD="$(git -C "$CG/a/work" rev-parse HEAD)"
+O="$(cg_run a)"
+check "내작업가드(현장 모양 — 2개 파일 되돌림 감지)" "원격에 아직 없는 내 작업 2개 파일" "$O"
+if [ "$(git -C "$CG/a/work" rev-parse HEAD)" = "$CG_HEAD" ] && [ -f "$CG/a/work/.git/dz-sync-fail-streak" ] \
+   && [ "$(git -C "$CG/a/douzone-forge.git" log -1 --format=%s main)" = "원격 대량 추가" ]; then
+  echo "  PASS  내작업가드(커밋·올리기 없음 · 연속 실패로 셈)"; PASS=$((PASS+1))
+else echo "  FAIL  내작업가드(자동 커밋이 내 작업을 지운 채 진행했거나 실패로 안 셈)"; FAIL=$((FAIL+1)); fi
+# ⓑ 대조군 — 내가 만든 새 파일 1개를 지우는 정상 정리는 통과
+cg_mk b; rm -f "$CG/b/work/a.md"
+O="$(cg_run b)"
+check "내작업가드(대조군: 1개 정리는 통과)" "GitLab 반영 완료" "$O"
+# ⓒ 대조군 — 내 파일을 더 고치는 정상 편집은 통과
+cg_mk c; echo "추가 메모" >> "$CG/c/work/a.md"; echo "추가 메모" >> "$CG/c/work/b.md"
+O="$(cg_run c)"
+check "내작업가드(대조군: 정상 편집 통과)" "GitLab 반영 완료" "$O"
+
+# ⓓ 착수 직후 죽은 받기 — onto 로 옮겨 간 뒤 첫 커밋 전 멈춤(명령 목록 남음) → 자동 복구 후 동기화 완료
+cg_mk d
+( cd "$CG/d/work"; GIT_SEQUENCE_EDITOR="sed -i '' '1i\\
+break
+'" git rebase -i origin/main ) >/dev/null 2>&1
+if [ "$(git -C "$CG/d/work" rev-parse HEAD)" = "$(cat "$CG/d/work/.git/rebase-merge/onto" 2>/dev/null)" ] \
+   && [ -s "$CG/d/work/.git/rebase-merge/git-rebase-todo" ]; then echo "  PASS  죽은받기복구(전제: HEAD==onto · 명령 목록 남음)"; PASS=$((PASS+1))
+else echo "  FAIL  죽은받기복구(전제 조성 실패 — 아래를 믿지 말 것)"; FAIL=$((FAIL+1)); fi
+O="$(cg_run d)"
+check "죽은받기복구(감지)" "착수 직후 죽은 받기" "$O"
+check "죽은받기복구(이어서 동기화 완료)" "GitLab 반영 완료" "$O"
+if [ "$(git -C "$CG/d/douzone-forge.git" log --format=%s -3 main | tr '\n' '|')" = "내 보고서|내 회의록|원격 대량 추가|" ] \
+   && [ -n "$(git -C "$CG/d/work" branch --list 'backup/autoheal-*')" ]; then
+  echo "  PASS  죽은받기복구(내 커밋 2건 원격 반영 · 안전망 갈래)"; PASS=$((PASS+1))
+else echo "  FAIL  죽은받기복구(원격 결과 또는 안전망 갈래 이상)"; FAIL=$((FAIL+1)); fi
+# ⓔ 대조군 — 같은 모양이라도 작업트리가 더러우면 손대지 않는다(죽은 pull 의 「작업트리만 덮기」 배제)
+cg_mk e
+( cd "$CG/e/work"; GIT_SEQUENCE_EDITOR="sed -i '' '1i\\
+break
+'" git rebase -i origin/main; echo "손댄 줄" >> p1.md ) >/dev/null 2>&1
+O="$(cg_run e)"
+if printf '%s' "$O" | grep -q "착수 직후 죽은 받기" || ! [ -d "$CG/e/work/.git/rebase-merge" ]; then
+  echo "  FAIL  죽은받기복구(대조군: 더러운 작업트리를 자동 복구함)"; FAIL=$((FAIL+1))
+else echo "  PASS  죽은받기복구(대조군: 더러운 작업트리는 그대로 — 사람 판단)"; PASS=$((PASS+1)); fi
+# ⓕ 대조군 — 충돌로 멈춘 리베이스는 손대지 않는다
+cg_mk f
+( cd "$CG/f/other"; git pull -q; echo "원격 줄" >> p1.md; git commit -qam rp; git push -q origin main
+  cd ../work; echo "내 줄" >> p1.md; git commit -qam lp; git fetch -q; git rebase origin/main ) >/dev/null 2>&1
+O="$(cg_run f)"
+if printf '%s' "$O" | grep -q "착수 직후 죽은 받기"; then
+  echo "  FAIL  죽은받기복구(대조군: 충돌 정지를 자동 복구함)"; FAIL=$((FAIL+1))
+else echo "  PASS  죽은받기복구(대조군: 충돌 정지는 그대로)"; PASS=$((PASS+1)); fi
+
+echo ""
+echo "[16/16] dz-gitlab-sync 실행 주체 기록 · 경보 문구와 방치 승격 (v1.35.0)"
+# 배경(2026-11-27): 받기를 끝낸 주체를 끝내 가리지 못했고, 경보는 「N회 연속 실패 — 분리된 HEAD · 사용자 ?」뿐이라
+#   무엇이 걸렸는지 안 보였으며 같은 문구가 매시 나가는 동안 7시간 아무도 움직이지 않았다.
+EF="$TMP/whoalert"; mkdir -p "$EF"
+ef_mk() {   # $1=시나리오 → 매 실행이 같은 자리에서 충돌하는 클론(미반영 커밋 1건)
+  ( set -e; rm -rf "$EF/$1"; mkdir -p "$EF/$1"; cd "$EF/$1"
+    git init -q --bare douzone-forge.git
+    git clone -q "$EF/$1/douzone-forge.git" work 2>/dev/null; cd work
+    git config user.name '[UC]시험'; git config user.email t@t
+    printf '_개인/\n' > .gitignore; echo base > tl.md
+    git add -A; git commit -qm base; git branch -M main; git push -q -u origin main; mkdir -p _개인
+    cd ..; git clone -q douzone-forge.git other 2>/dev/null; cd other
+    git config user.name o; git config user.email o@o
+    echo "원격" >> tl.md; git commit -qam r; git push -q origin main
+    cd ../work; echo "내" >> tl.md; git commit -qam l ) >/dev/null 2>&1
+}
+EF_JSON='{"session_id":"abcd1234-5678-90ef","hook_event_name":"Stop","cwd":"/x"}'
+cat > "$EF/cap.sh" <<'EOS'
+#!/usr/bin/env bash
+printf '%s\n' "$1" >> "$(dirname "$0")/cap.txt"
+EOS
+chmod +x "$EF/cap.sh"
+
+# ⓐ 죽은 실행 회수 때 그 실행이 누구였는지 남기고, 이번 실행은 시작·끝 일지를 남긴다
+ef_mk a; sh -c 'exit 0' & EF_DEAD=$!; wait "$EF_DEAD" 2>/dev/null
+mkdir "$EF/a/work/.git/dz-sync.run"; echo "$EF_DEAD" > "$EF/a/work/.git/dz-sync.run/pid"; date +%s > "$EF/a/work/.git/dz-sync.run/since"
+echo "모드 sync · 이벤트 SessionEnd · 세션 deadbeef · 시작 11-27 11:24:57" > "$EF/a/work/.git/dz-sync.run/info"
+printf '%s' "$EF_JSON" | env CLAUDE_PROJECT_DIR="$EF/a/work" bash "$HERE/dz-gitlab-sync.sh" pull >/dev/null 2>&1 || true
+EFLOG="$(cat "$EF/a/work/_개인/sync-log.md" 2>/dev/null || true)"; EFJ="$(cat "$EF/a/work/.git/dz-sync-runs.log" 2>/dev/null || true)"
+check "실행주체(죽은 실행의 주체 기록)" "죽은 실행: 모드 sync · 이벤트 SessionEnd · 세션 deadbeef" "$EFLOG"
+check "실행주체(일지 start — 이벤트·세션)" "start pid=.* 이벤트 Stop · 세션 abcd1234" "$EFJ"
+check "실행주체(일지 end)" " end pid=" "$EFJ"
+# ⓑ 건너뜀 기록에 잡고 있는 실행이 누구인지 남긴다
+ef_mk b; sleep 30 & EF_LIVE=$!
+mkdir "$EF/b/work/.git/dz-sync.run"; echo "$EF_LIVE" > "$EF/b/work/.git/dz-sync.run/pid"; date +%s > "$EF/b/work/.git/dz-sync.run/since"
+echo "모드 pull · 이벤트 UserPromptSubmit · 세션 livesess" > "$EF/b/work/.git/dz-sync.run/info"
+printf '%s' "$EF_JSON" | env CLAUDE_PROJECT_DIR="$EF/b/work" bash "$HERE/dz-gitlab-sync.sh" sync >/dev/null 2>&1 || true
+check "실행주체(건너뜀에 잡은 실행·이번 실행 기록)" "세션 livesess.*이번: 모드 sync · 이벤트 Stop · 세션 abcd1234" "$(cat "$EF/b/work/_개인/sync-log.md" 2>/dev/null)"
+kill "$EF_LIVE" 2>/dev/null; wait "$EF_LIVE" 2>/dev/null
+
+# ⓒ 경보 문구 — 무엇이 걸렸는지 · 얼마나 멈췄는지 · 누가 보냈는지
+ef_mk c; rm -f "$EF/cap.txt"
+printf '%s' "$EF_JSON" | env CLAUDE_PROJECT_DIR="$EF/c/work" DZ_SYNC_FAIL_STREAK_N=1 DZ_SYNC_ALERT_CMD="$EF/cap.sh" bash "$HERE/dz-gitlab-sync.sh" sync >/dev/null 2>&1 || true
+EFC="$(cat "$EF/cap.txt" 2>/dev/null || true)"
+check "경보문구(원격 미반영 건수·가장 오래된 커밋)" "원격 미반영 1건(가장 오래된 커밋" "$EFC"
+check "경보문구(멈춘 시간)" "멈춘 지 " "$EFC"
+check "경보문구(발신 주체)" "발신 모드 sync · 이벤트 Stop · 세션 abcd1234" "$EFC"
+# ⓓ 분리된 HEAD 게이트에서도 사용자 이름이 나온다(종전 「사용자 ?」)
+ef_mk d; git -C "$EF/d/work" checkout -q --detach HEAD; rm -f "$EF/cap.txt"
+env CLAUDE_PROJECT_DIR="$EF/d/work" DZ_SYNC_FAIL_STREAK_N=1 DZ_SYNC_ALERT_CMD="$EF/cap.sh" bash "$HERE/dz-gitlab-sync.sh" pull </dev/null >/dev/null 2>&1 || true
+check "경보문구(분리 HEAD 에서도 사용자 이름)" "사용자 \[UC\]시험" "$(cat "$EF/cap.txt" 2>/dev/null)"
+# ⓔ 방치 승격 — 첫 실패로부터 3시간이 넘으면 재발신 간격 안이어도 한 번 「관리자 조치 필요」
+ef_mk e; EF_NOW=$(date +%s); rm -f "$EF/cap.txt"
+printf '5|%s|충돌|%s|0\n' "$EF_NOW" "$((EF_NOW - 20000))" > "$EF/e/work/.git/dz-sync-fail-streak"
+env CLAUDE_PROJECT_DIR="$EF/e/work" DZ_SYNC_ALERT_CMD="$EF/cap.sh" bash "$HERE/dz-gitlab-sync.sh" sync </dev/null >/dev/null 2>&1 || true
+check "방치승격(3시간 넘으면 승격 발신)" "관리자 조치 필요" "$(cat "$EF/cap.txt" 2>/dev/null)"
+rm -f "$EF/cap.txt"
+env CLAUDE_PROJECT_DIR="$EF/e/work" DZ_SYNC_ALERT_CMD="$EF/cap.sh" bash "$HERE/dz-gitlab-sync.sh" sync </dev/null >/dev/null 2>&1 || true
+if [ -s "$EF/cap.txt" ]; then echo "  FAIL  방치승격(승격이 반복됨 — 한 번이어야 함)"; FAIL=$((FAIL+1))
+else echo "  PASS  방치승격(한 번만)"; PASS=$((PASS+1)); fi
+# ⓕ 대조군 — 3시간 전이고 재발신 간격 안이면 보내지 않는다(종전 동작)
+ef_mk f; rm -f "$EF/cap.txt"
+printf '5|%s|충돌|%s|0\n' "$EF_NOW" "$((EF_NOW - 100))" > "$EF/f/work/.git/dz-sync-fail-streak"
+env CLAUDE_PROJECT_DIR="$EF/f/work" DZ_SYNC_ALERT_CMD="$EF/cap.sh" bash "$HERE/dz-gitlab-sync.sh" sync </dev/null >/dev/null 2>&1 || true
+if [ -s "$EF/cap.txt" ]; then echo "  FAIL  방치승격(대조군: 간격 안인데 발신)"; FAIL=$((FAIL+1))
+else echo "  PASS  방치승격(대조군: 간격 안이면 조용)"; PASS=$((PASS+1)); fi
+# ⓖ 옛 세 칸 형식 카운터 파일도 읽는다(배포 직후 각 PC 에 남아 있는 파일)
+ef_mk g; printf '4|0|분리된 HEAD\n' > "$EF/g/work/.git/dz-sync-fail-streak"; rm -f "$EF/cap.txt"
+env CLAUDE_PROJECT_DIR="$EF/g/work" DZ_SYNC_ALERT_CMD="$EF/cap.sh" bash "$HERE/dz-gitlab-sync.sh" sync </dev/null >/dev/null 2>&1 || true
+check "방치승격(옛 형식 카운터 호환 — 5회째 발신)" "5회 연속 실패" "$(cat "$EF/cap.txt" 2>/dev/null)"
+
 echo ""
 echo "[공백 루트] hooks.json 의 모든 명령이 공백·한글 든 플러그인 경로에서 실행되는가"
 SPROOT="$TMP/공백 루트/Application Support/plugin"

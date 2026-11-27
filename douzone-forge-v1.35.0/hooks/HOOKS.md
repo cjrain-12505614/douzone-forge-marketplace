@@ -23,10 +23,10 @@
 | `link-integrity-check.sh` | PostToolUse(Write/Edit) | 권고 | ✗ | — |
 | `link-integrity-scan.sh` | **SessionStart(startup·resume)** | 권고 — 전수 스캔, **증가분만** 보고 | ✗ | — | (v1.21.0 신설. 짝 훅이 단건만 보는 사각 보완. 끄기 `DZ_LINKSCAN=0`) |
 | `oneffice-html-facts-check.sh` | PostToolUse(Write/Edit) | 권고 — HTML→원피스 주입용 .html에 "확인 필요"·"자비스" 패턴 검출 | ✗ | ✓ | (v1.12.3 신설) |
-| `dz-gitlab-sync.sh` | SessionStart·SessionEnd·UserPromptSubmit·Stop | **동작(원격 동기화)** — 읽기전용 예외 | ✗ | ✓ |
+| `dz-gitlab-sync.sh` | SessionStart·SessionEnd·UserPromptSubmit·Stop | **동작(원격 동기화)** — 읽기전용 예외. v1.34.0: 같은 저장소 동시 실행 잠금(`.git/dz-sync.run`) · 원격에 없는 병합 커밋이 있으면 그 회차만 병합 받기 · 중단된 병합 잔해(MERGE_HEAD)에서 멈춤 (`_selftest.sh` [13/16]·[14/16]). v1.35.0: 「원격에 없는 내 작업」 파일 기준 되돌림 가드 · 착수 직후 죽은 받기 자동 복구 · 실행 주체(세션·이벤트) 기록 `.git/dz-sync-runs.log` · 경보에 원격 미반영 건수·멈춘 시간·발신 주체 + 3시간 방치 승격 (`_selftest.sh` [15/16]·[16/16]) | ✗ | ✓ |
 | `force-rules-inject.sh` | UserPromptSubmit | **주입(매 턴 강제원칙 4대)** — `규칙/프로세스/강제규칙-주입.md` 출력, `.claude/` 폴백 | ✗ | ✓ |
 | `progress-dashboard-remind.sh` | UserPromptSubmit | **주입(매 턴 대시보드 발동 환기 1줄)** — 기본 문구 내장, `규칙/프로세스/진행대시보드-환기.md` 존재 시 우선 | ✗ | ✓ | (v1.13.0 신설) |
-| `feedback-review-moment.sh` | Stop | **순간 알림(응답 종료 시 답변 검사)** — 답변이 채팅으로 여러 선택을 묻고 있을 때만(선택을 뜻하는 말 + 줄 맨 앞 선택지 2개 이상, 또는 물음표 질문 2개 + 요청어 2번) `{"decision":"block"}` 로 되돌려 dz-feedback-review 질문 페이지로 다시 묻게 함. forge 밖 폴더(`규칙/프로세스/질문페이지-환기.md` 없음 — v1.32.0)·질문 페이지 안내 답변·`stop_hook_active`·python3 없음·오류는 통과. 이유 끝에 그 안내 파일 내용 | ✗ | ✓ | (v1.31.0 신설 · `_selftest.sh` [11/11]) |
+| `feedback-review-moment.sh` | Stop | **순간 알림(응답 종료 시 답변 검사)** — 답변이 채팅으로 여러 선택을 묻고 있을 때만(선택을 뜻하는 말 + 줄 맨 앞 선택지 2개 이상, 또는 물음표 질문 2개 + 요청어 2번) `{"decision":"block"}` 로 되돌려 dz-feedback-review 질문 페이지로 다시 묻게 함. forge 밖 폴더(`규칙/프로세스/질문페이지-환기.md` 없음 — v1.32.0)·질문 페이지 안내 답변·`stop_hook_active`·python3 없음·오류는 통과. 이유 끝에 그 안내 파일 내용 | ✗ | ✓ | (v1.31.0 신설 · `_selftest.sh` [12/16]) |
 | `simple-approval-md-block.sh` | PreToolUse(Write/Edit) | 권고 — 검토의견/검토결과 .md 단순 결재 경고 | ✗ | — | (v1.12.0 배선) |
 | `umbrella-vocab-block.sh` | PreToolUse(Write/Edit) | 권고 — "우산 X" → "마스터 X" 어휘 | ✗ | — | (v1.12.0 배선) |
 | `memory-rule-content-block.sh` | PreToolUse(Write) | **차단(exit 2)** — 메모리 룰성 본문(화이트리스트 통과) | ✗ | — | (v1.12.0 배선) |
