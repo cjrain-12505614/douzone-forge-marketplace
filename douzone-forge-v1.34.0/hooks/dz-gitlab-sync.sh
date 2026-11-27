@@ -23,6 +23,8 @@
 #   DZ_SYNC_ALERT_CMD=/경로/alert.sh    # 환기를 밖으로 보낼 명령(메시지를 첫 인자로 받는다).
 #                                       #   미지정이면 ~/.claude/dz-sync-alert.sh 를 쓰고, 그것도 없으면 화면 고지만 한다.
 #                                       #   ⛔ 플러그인에는 어떤 웹훅·토큰도 담지 않는다 — 발신 수단은 각자 개인 영역에 둔다.
+#   DZ_SYNC_RUNLOCK=1                   # 같은 저장소 동시 실행 잠금 (v1.34.0, 1=켬 기본, 0=끔).
+#   DZ_SYNC_RUNLOCK_MAX_AGE=900         # 잠금을 잡은 실행이 살아 있어도 이 초를 넘으면 죽은 잠금으로 보고 회수(기본 15분).
 #
 # 안전 가드:
 #   - git 레포가 아니면 건너뜀
@@ -146,6 +148,60 @@ case "$ORIGIN" in
   *douzone-forge*) : ;;
   *) say "origin 이 douzone-forge 가 아님 — 안전상 건너뜀: ${ORIGIN:-(없음)}"; exit 0 ;;
 esac
+
+# ---- 0.2 같은 저장소 동시 실행 잠금 (v1.34.0, 2026-11-27 신설) ----------------------------
+# 계기(실측 2026-11-27 A1): 한 PC 에서 대화 세션·매시 예약 루틴 여러 개가 같은 저장소에 이 훅을 동시에 돌린다.
+#   16:14:10 두 실행이 동시에 받기를 하다 한쪽이 `fatal: Cannot rebase onto multiple branches` 로 실패했고,
+#   같은 날 받기 두 건이 중간에 죽어 ① 작업트리만 원격 옛 판으로 덮고(→ 11:09 자동 커밋이 미반영 작업 20개 파일 삭제)
+#   ② 분리된 HEAD 를 남겼다(→ 4시간 40분 동기화 정지). 엔진에는 동시 실행을 막는 장치가 없었다.
+#   진단: 워크스페이스 참고자료/리포트/2026-11-27-A1-forge-로컬병합커밋-rebase받기-영구충돌-분리HEAD-진단.md
+# 방식: .git/dz-sync.run 디렉터리를 mkdir 로 원자적으로 잡는다. 이미 있으면 주인 PID 가 살아 있고
+#   MAX_AGE 안쪽일 때만 「실행 중」으로 보고 이번 회차를 건너뛴다(실패로 세지 않는다 — 다음 턴에 다시 돈다).
+#   주인이 죽었거나(SIGKILL 로 trap 이 못 돌았을 때) 너무 오래됐으면 회수한다.
+RUNLOCK="${DZ_SYNC_RUNLOCK:-1}"
+RUNLOCK_MAX_AGE="${DZ_SYNC_RUNLOCK_MAX_AGE:-900}"
+RUNLOCK_DIR=""
+_runlock_release() { [ -n "$RUNLOCK_DIR" ] && rm -rf "$RUNLOCK_DIR" 2>/dev/null; RUNLOCK_DIR=""; }
+_runlock_take() {   # $1=잠금 경로 → 0=잡음
+  mkdir "$1" 2>/dev/null || return 1
+  printf '%s\n' "$$" > "$1/pid" 2>/dev/null
+  date +%s > "$1/since" 2>/dev/null
+  RUNLOCK_DIR="$1"
+  trap '_runlock_release' EXIT
+  trap '_runlock_release; exit 0' INT TERM HUP
+  return 0
+}
+acquire_run_lock() {   # → 0=진행 1=다른 실행이 잡고 있음(건너뜀)
+  [ "$RUNLOCK" = "1" ] || return 0
+  [ "$DRYRUN" = "1" ] && return 0
+  local gd lk pid since now age
+  gd="$(git rev-parse --absolute-git-dir 2>/dev/null)" || return 0
+  lk="$gd/dz-sync.run"
+  _runlock_take "$lk" && return 0
+  pid="$(cat "$lk/pid" 2>/dev/null || true)"
+  since="$(cat "$lk/since" 2>/dev/null || true)"
+  [ -n "$since" ] || since="$(stat -f %m "$lk" 2>/dev/null || stat -c %Y "$lk" 2>/dev/null || date +%s)"
+  now="$(date +%s)"; age=$(( now - since ))
+  # 막 만들어져 pid 를 아직 못 쓴 순간(10초 이내)은 살아 있는 것으로 본다
+  if [ -z "$pid" ] && [ "$age" -lt 10 ]; then BUSY_PID="?"; return 1; fi
+  if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null && [ "$age" -lt "$RUNLOCK_MAX_AGE" ]; then
+    BUSY_PID="$pid"; return 1
+  fi
+  # 죽은 잠금 회수 — 회수 직후 다른 실행이 먼저 잡았으면(mkdir 실패) 그쪽에 양보한다
+  rm -rf "$lk" 2>/dev/null
+  if _runlock_take "$lk"; then
+    record "RUNLOCK 죽은 잠금 회수 (pid ${pid:-?} · ${age}s)"
+    return 0
+  fi
+  BUSY_PID="$(cat "$lk/pid" 2>/dev/null || echo '?')"; return 1
+}
+BUSY_PID=""
+if ! acquire_run_lock; then
+  say "다른 동기화가 이 저장소에서 실행 중입니다(pid ${BUSY_PID}) — 이번 회차는 건너뜁니다(다음 턴에 다시 돕니다)"
+  record "SKIP busy — 다른 동기화 실행 중 (pid ${BUSY_PID}, 모드 ${MODE})"
+  exit 0
+fi
+
 # ---- 0.3 죽은(stale) 잠금 파일 자동 청소 (v1.17.0) ----
 # 배경: 중단된 fetch/pull 이 `.git/refs/remotes/origin/main.lock` 같은 0바이트 잠금을 남기면
 #       이후 모든 받기가 `unable to update local ref` 로 실패한다. 그런데 실패 사유가
@@ -416,6 +472,18 @@ if _rebase_left; then
   say "   ⛔ 공용 자산화·채번을 보류하고 복구하세요 — 절차: 규칙/프로세스/Forge-GitLab-운영가이드.md §6.4"
   record "SKIP rebase-in-progress — 동기화 정지 상태, 사용자 고지함"
   fail_streak_bump "중단된 rebase 잔해"
+  exit 0
+fi
+# 중단된 병합 잔해 (v1.34.0) — 병합 받기(아래 _pull_once)가 중간에 죽으면 MERGE_HEAD 가 남는다.
+# ⛔ 여기서 멈추지 않으면 바로 뒤의 미해결 자동 복구(rc.24 — 로컬 판 채택)가 병합 충돌을 「autostash 충돌」로
+#    오인해 원격 쪽 변경을 버린 채 닫는다. 잔해는 사람이 본다.
+_merge_left() { [ -e "$(git rev-parse --git-path MERGE_HEAD 2>/dev/null)" ]; }
+if _merge_left; then
+  say "⛔ 중단된 병합 잔해 감지(MERGE_HEAD) — 작업트리가 중간 상태입니다 (동기화 건너뜀)."
+  _stall_detail
+  say "   ⛔ 공용 자산화·채번을 보류하고 복구하세요 — 절차: 규칙/프로세스/Forge-GitLab-운영가이드.md §6.4"
+  record "SKIP merge-in-progress — 동기화 정지 상태, 사용자 고지함"
+  fail_streak_bump "중단된 병합 잔해"
   exit 0
 fi
 
@@ -691,38 +759,97 @@ commit_local() {
   return 1
 }
 
+# ---- 2.0 받기 실패 원문을 개인 로그에 남긴다 (v1.33.5) ----
+# 계기(2026-11-06 맥북 251): 받기가 내용 충돌로 멈췄는데 로그에는 `pull FAIL [잠금(ref lock)]` 한 줄뿐이라
+#   첫 시도와 재시도가 각각 무엇으로 실패했는지 사후에 가릴 수 없었다(경위: 워크스페이스
+#   참고자료/리포트/2026-11-11-forge-잠금재시도-충돌rebase-방치-5일-동기화중단-복구.md).
+#   그래서 실패한 시도마다 stderr 원문 앞 2000자를 한 줄씩 남긴다.
+# ⛔ 주소에 든 자격정보(`https://이름:토큰@…`)는 가린다 — 개인 로그도 다른 기기로 동기화된다.
+_record_git_err() {   # $1=머리글 $2=stderr 원문
+  if [ -z "${2:-}" ]; then record "$1: (stderr 비어 있음)"; return 0; fi
+  record "$1 ↓"
+  printf '%s\n' "$2" | sed -E 's#(://)[^/@[:space:]]+@#\1***@#g' | while IFS= read -r _l; do
+    [ -n "$_l" ] && record "    $_l"
+  done
+  return 0
+}
+
+# ---- 2.1 받기 방식 고르기 (v1.34.0, 2026-11-27 신설) ----
+# 계기(실측 2026-11-27 A1): 사람이 충돌을 손으로 풀어 만든 **병합 커밋**이 망 끊김으로 원격에 못 올라간 채 남자,
+#   rebase 받기가 그 병합을 버리고 원래 충돌 커밋을 다시 적용해 **매 회차 같은 자리에서 충돌**했다
+#   (09:11~11:13 9회 · 받기가 성공해야 올리기를 하므로 영원히 못 올라감 → 7시간 정지의 근본 원인).
+# ⛔ `--rebase=merges` 로는 풀리지 않는다 — 병합 커밋을 「다시 병합」하므로 같은 충돌이 난다(2026-11-27 실험).
+#   그래서 원격에 아직 없는 내 커밋 중에 병합 커밋이 **하나라도 있는 회차만** 병합 받기로 바꾼다.
+#   평소(병합 커밋 없음)에는 종전 그대로 rebase — 전 임직원 이력에 병합 커밋이 늘지 않는다.
+PULL_STRATEGY="rebase"
+_choose_pull_strategy() {
+  PULL_STRATEGY="rebase"
+  git rev-parse -q --verify "refs/remotes/origin/$BRANCH" >/dev/null 2>&1 || return 0
+  if [ -n "$(git rev-list --merges -n 1 "refs/remotes/origin/$BRANCH..HEAD" 2>/dev/null)" ]; then
+    PULL_STRATEGY="merge"
+  fi
+}
+_pull_args() {   # 현재 PULL_STRATEGY 에 맞는 pull 인자를 PULL_ARGS 배열에 채운다
+  if [ "$PULL_STRATEGY" = "merge" ]; then
+    PULL_ARGS=(pull --no-rebase --no-edit --autostash origin "$BRANCH")
+  else
+    PULL_ARGS=(pull --rebase --autostash origin "$BRANCH")
+  fi
+}
+
+# 받기 1회 → 0=성공 1=실패. 실패하면 PULL_ERR 를 이 시도의 원문으로 바꾼다(최종 원인 분류는 마지막 실패 기준).
+# $1 = 시도 이름(로그 머리글에 붙는다)
+_pull_once() {
+  local label="$1" ef err
+  _choose_pull_strategy; _pull_args
+  ef="$(mktemp "${TMPDIR:-/tmp}/dz-sync-pull.XXXXXX" 2>/dev/null)" || ef=""
+  if [ -z "$ef" ]; then
+    git "${GIT_NET[@]}" "${PULL_ARGS[@]}" >/dev/null 2>&1 && return 0
+    record "pull FAIL 원문(${label}): 임시 파일을 만들지 못해 stderr 를 모으지 못함"
+    return 1
+  fi
+  if git "${GIT_NET[@]}" "${PULL_ARGS[@]}" >/dev/null 2>"$ef"; then
+    rm -f "$ef" 2>/dev/null || true
+    return 0
+  fi
+  err="$(head -c 2000 "$ef" 2>/dev/null | tr -d '\r' || true)"
+  rm -f "$ef" 2>/dev/null || true
+  [ -n "$err" ] && PULL_ERR="$err"
+  _record_git_err "pull FAIL 원문(${label})" "$err"
+  return 1
+}
+
 # ---- 2. 원격 받기 (rebase + autostash) → 0=성공 2=충돌 3=기타실패 ----
+# ⛔ 재시도 갈래도 실패하면 반드시 rebase 잔해를 본다 — 잔해가 남았는데 3 으로 빠지면 호출부가
+#    handle_conflict(rebase --abort + 백업 브랜치)를 부르지 않아 분리된 HEAD 로 고착된다.
 pull_rebase() {
-  say "원격 받기: git pull --rebase --autostash origin $BRANCH"
-  if [ "$DRYRUN" = "1" ]; then echo "    (dryrun) git pull --rebase --autostash"; return 0; fi
-  # stderr 를 버리지 않고 캡처한다 — 실패 사유 구분 보고에 사용 (v1.17.0)
-  PULL_ERR_FILE="$(mktemp "${TMPDIR:-/tmp}/dz-sync-pull.XXXXXX")"
-  if git "${GIT_NET[@]}" pull --rebase --autostash origin "$BRANCH" >/dev/null 2>"$PULL_ERR_FILE"; then
+  _choose_pull_strategy
+  if [ "$PULL_STRATEGY" = "merge" ]; then
+    say "원격 받기: git pull --no-rebase --autostash origin $BRANCH (원격에 없는 병합 커밋이 있어 병합으로 받습니다)"
+    record "pull mode=merge (원격 미반영 범위에 병합 커밋 있음)"
+  else
+    say "원격 받기: git pull --rebase --autostash origin $BRANCH"
+  fi
+  if [ "$DRYRUN" = "1" ]; then echo "    (dryrun) git pull ($PULL_STRATEGY) --autostash"; return 0; fi
+  # stderr 를 버리지 않고 캡처한다 — 실패 사유 구분 보고에 사용 (v1.17.0) · 원문은 개인 로그에도 (v1.33.5)
+  if _pull_once "첫 시도"; then
     # git 은 autostash 복원 충돌이 나도 pull 을 성공(0)으로 끝낼 수 있다 → 잔존 미해결 즉시 복구 (rc.24)
     if [ -n "$(git ls-files -u 2>/dev/null)" ]; then
       say "받기는 끝났으나 autostash 복원 충돌 잔존 → 자동 복구 시도"
       auto_recover_unmerged || return 3
     fi
     say "원격 받기 완료"
-    rm -f "$PULL_ERR_FILE" 2>/dev/null || true
     return 0
   fi
-  PULL_ERR="$(head -c 2000 "$PULL_ERR_FILE" 2>/dev/null || true)"
-  rm -f "$PULL_ERR_FILE" 2>/dev/null || true
-  local rm ra
-  rm="$(git rev-parse --git-path rebase-merge 2>/dev/null)"
-  ra="$(git rev-parse --git-path rebase-apply 2>/dev/null)"
-  if [ -d "$rm" ] || [ -d "$ra" ]; then return 2; fi
+  if _rebase_left || _merge_left; then return 2; fi
   # autostash 복원(stash pop) 충돌로 미해결 파일이 남은 경우 → 자동 복구 후 1회 재시도 (rc.24)
   if [ -n "$(git ls-files -u 2>/dev/null)" ]; then
     if auto_recover_unmerged; then
-      if git "${GIT_NET[@]}" pull --rebase --autostash origin "$BRANCH" >/dev/null 2>&1; then
+      if _pull_once "미해결 복구 후 재시도"; then
         say "원격 받기 완료 (자동 복구 후 재시도 성공)"
         return 0
       fi
-      rm="$(git rev-parse --git-path rebase-merge 2>/dev/null)"
-      ra="$(git rev-parse --git-path rebase-apply 2>/dev/null)"
-      if [ -d "$rm" ] || [ -d "$ra" ]; then return 2; fi
+      if _rebase_left || _merge_left; then return 2; fi
     fi
   fi
   # 잠금(ref lock)이 원인이면 청소 후 1회 재시도 (v1.17.0 — 조용한 전면 중단의 실제 원인이었다)
@@ -730,10 +857,17 @@ pull_rebase() {
     *"cannot lock ref"*|*"unable to update local ref"*|*".lock"*)
       say "받기 실패 원인이 잠금으로 보입니다 → 죽은 잠금 청소 후 1회 재시도"
       clean_stale_locks
-      if git "${GIT_NET[@]}" pull --rebase --autostash origin "$BRANCH" >/dev/null 2>&1; then
+      if _pull_once "잠금 청소 후 재시도"; then
         say "원격 받기 완료 (잠금 청소 후 재시도 성공)"
         record "pull OK after stale-lock clean"
         return 0
+      fi
+      # 재시도가 충돌로 멈췄으면 잠금 실패가 아니라 충돌이다 → 충돌 처리(2)로 보낸다 (v1.33.5)
+      #   종전에는 여기서 곧장 3 으로 빠져, 2026-11-06 맥북 251 이 분리된 HEAD 로 5일간 멈췄다.
+      if _rebase_left || _merge_left; then
+        say "잠금 청소 후 재시도가 충돌로 멈췄습니다 → 충돌 처리로 넘깁니다"
+        record "pull retry after stale-lock clean stopped on conflict"
+        return 2
       fi ;;
   esac
   return 3
@@ -743,6 +877,10 @@ pull_rebase() {
 handle_conflict() {
   local bk="backup/sync-$(date +%Y%m%d-%H%M%S)"
   say "⚠️ 충돌 감지 — 자동 병합하지 않습니다 (안전 정책)"
+  if _merge_left; then
+    # 병합 받기(v1.34.0)가 충돌로 멈춘 경우 — merge --abort 는 autostash 도 되돌려 놓는다
+    git merge --abort >/dev/null 2>&1 || true
+  fi
   git rebase --abort >/dev/null 2>&1 || true
   git branch "$bk" >/dev/null 2>&1 || true
   say "변경을 백업 브랜치에 보관: $bk"
