@@ -5,8 +5,9 @@
 #   비개발자 사용자도 세션 시작/종료 시 GitLab(중앙 원격 저장소)과 안전하게 최신화한다.
 #     - pull 모드 : 원격 변경 받기만 (세션 시작용)
 #     - sync 모드 : 자동 커밋 → 원격 받기 → 올리기 (세션 종료/중간 정리용)
-#   충돌(같은 파일을 둘이 수정해 자동 병합 불가)이 나면 자동 병합하지 않고 멈춘다.
-#   대신 변경을 백업 브랜치에 보관하고 "관리자에게 문의" 안내를 띄운다.
+#                   단 세션 종료(SessionEnd) 훅에서는 자동 커밋까지만 (v1.36.0 — 1.5초 제한에 받기가 끊기는 사고 방지)
+#   충돌이 나면 누적 기록(history/_timeline.md)에 한해 양쪽 줄을 모두 살려 합치고(v1.37.0 양쪽 추가 · v1.38.0 한쪽 삭제),
+#   그 밖의 충돌은 자동 병합하지 않고 멈춘다. 멈출 때는 변경을 백업 브랜치에 보관하고 "관리자에게 문의" 안내를 띄운다.
 #   어떤 경우에도 사용자 변경을 버리지 않는다 — 데이터 보존이 최우선.
 #
 # 정책 SSoT(단일 출처): 규칙/프로세스/Forge-GitLab-운영가이드.md
@@ -17,6 +18,8 @@
 #   DZ_SYNC_CONNECT_TIMEOUT=5            # 원격 도달성 선점검 타임아웃(초). 무응답이면 오프라인 처리(기본 5).
 #   DZ_SYNC_GIT_TIMEOUT=15              # git 전송 저속 지속 한도(초, 연결 후 정체 대비, 기본 15).
 #   DZ_SYNC_AUTORESOLVE=1               # 미해결(unmerged) 충돌 자동 복구 (1=켬 기본, 0=끔 — 끄면 안내만).
+#   DZ_SYNC_AUTOMERGE=1                 # 누적 기록(타임라인) 자동 병합 (v1.37.0, 1=켬 기본, 0=끔 — 종전처럼 멈춤).
+#   DZ_SYNC_ALLOW_TIMELINE_DELETE=0     # 1=타임라인의 기존 줄을 지운 커밋도 올린다 (v1.38.0, 의도한 삭제일 때만 한 번).
 #   DZ_SYNC_ALERT=1                     # 연속 실패 환기 (1=켬 기본, 0=끔).
 #   DZ_SYNC_FAIL_STREAK_N=3             # 몇 회 연속 실패에서 환기할지 (기본 3).
 #   DZ_SYNC_ALERT_MIN_GAP=3600          # 환기 재발신 최소 간격(초, 기본 1시간 — 계속 실패해도 시끄럽지 않게).
@@ -27,6 +30,7 @@
 #   DZ_SYNC_REVERT_FILES_MIN=2          # 「원격에 없는 내 작업」이 이 개수 이상 지워지거나 이전 판으로 돌아가면 자동 커밋 중단 (v1.35.0).
 #   DZ_SYNC_RUNLOCK=1                   # 같은 저장소 동시 실행 잠금 (v1.34.0, 1=켬 기본, 0=끔).
 #   DZ_SYNC_RUNLOCK_MAX_AGE=900         # 잠금을 잡은 실행이 살아 있어도 이 초를 넘으면 죽은 잠금으로 보고 회수(기본 15분).
+#   DZ_SYNC_SESSIONEND_PULL=0           # 1=세션 종료(SessionEnd)에서도 받기·올리기 (v1.36.0 부터 기본 0 = 로컬 커밋까지만).
 #
 # 안전 가드:
 #   - git 레포가 아니면 건너뜀
@@ -643,7 +647,7 @@ classify_git_error() {
       ERR_HINT="GitLab 자격증명이 만료·변경됐을 수 있습니다. 다음 push 때 재입력하거나 관리자에게 문의하세요." ;;
     *CONFLICT*|*"Merge conflict"*|*"needs merge"*|*"unmerged files"*)
       ERR_KIND="병합 충돌"
-      ERR_HINT="자동 병합하지 않습니다(안전 정책). 백업 브랜치를 확인하고 관리자에게 문의하세요." ;;
+      ERR_HINT="자동 병합 대상이 아닌 충돌입니다(안전 정책). 백업 브랜치를 확인하고 관리자에게 문의하세요." ;;
     *"shallow"*|*"unshallow"*)
       ERR_KIND="얕은 클론 관련"
       ERR_HINT="얕은 클론(--depth 1) 상태의 이력 범위 문제일 수 있습니다. 'git fetch --unshallow' 1회로 전체 전환 가능합니다." ;;
@@ -662,6 +666,174 @@ warn_unpushed() {
   say "🚨 원격에 올리지 못한 커밋이 ${ahead}건 쌓였습니다 — 동기화가 반복 실패 중일 수 있습니다"
   say "   확인: git status · git log origin/$BRANCH..HEAD --oneline · 로그 _개인/sync-log.md"
   record "UNPUSHED backlog: ${ahead} commits (>= ${AHEAD_WARN})"
+}
+
+# ---- 0.45 누적 기록 자동 병합 (v1.37.0, 2026-12-30 신설 — 차민수 수석 승인) ----
+# 계기: 여러 세션이 history/_timeline.md 끝에 줄을 붙여 매번 충돌했고(9월 이후 실제 병합 재현 — 타임라인 충돌 29개 중
+#   26개가 「양쪽 추가만」), 임시보관 복원 충돌에서는 자동 복구가 한쪽 판을 버려 줄이 실제로 사라졌다(2026-12-24 A1).
+#   진단: 워크스페이스 참고자료/리포트/2026-12-30-forge-동기화충돌-점검-자동병합-방안.md
+# 대상: history/_timeline.md 만. 조건: 충돌 덩어리마다 「양쪽 다 추가만」(공통 조상 구간이 비어 있음).
+# 하나라도 벗어나면 1 을 돌려주고 아무것도 바꾸지 않는다 → 호출부는 종전대로 멈춘다.
+AUTOMERGE="${DZ_SYNC_AUTOMERGE:-1}"
+AM_WHY=""
+_am_allowed() { case "$1" in */history/_timeline.md) return 0 ;; *) return 1 ;; esac; }
+
+# ---- 한쪽이 지운 기존 줄 되살리기 (v1.38.0, 2026-12-30 신설 — 차민수 수석 승인) ----
+# 계기(실사고 2026-12-24): A1 이 타임라인 기존 줄을 지운 채 올렸고 맥미니B 는 같은 자리에 줄을 더해, v1.37.0 조건
+#   (양쪽 추가만)에 걸리지 않아 6일간 멈췄다. 타임라인은 쌓기만 하는 기록이라 사라진 줄은 사고로 보고 되살린다.
+# 고쳐 쓴 줄은 옛 줄·새 줄이 함께 남으면 안 되므로 멈춘다. 「고쳐 쓴 줄」 = 지운 쪽이 새로 쓴 줄 중에
+#   ① 앞뒤로 같은 글자가 긴 쪽의 절반 이상 이거나 ② 낱말 절반 이상이 겹치는 줄이 있음. 그 밖은 지운 줄로 본다.
+# ⛔ LC_ALL=C(바이트 단위)로 부른다 — awk 종류(macOS·gawk)와 로케일에 따라 결과가 갈리지 않게.
+_TL_AWK='
+function sim(a,b,  la,lb,i,m,n,x,y,A,W,na,nb,c){
+  a=substr(a,1,600);b=substr(b,1,600);la=length(a);lb=length(b);m=la<lb?la:lb;n=la>lb?la:lb
+  if(!n)return 1
+  for(i=1;i<=m&&substr(a,i,1)==substr(b,i,1);i++);
+  x=i-1
+  for(y=0;y<m-x&&substr(a,la-y,1)==substr(b,lb-y,1);y++);
+  if((x+y)*2>=n)return 1
+  na=split(a,A,/[ \t]+/);for(i=1;i<=na;i++)W[A[i]]++
+  nb=split(b,A,/[ \t]+/);c=0;for(i=1;i<=nb;i++)if(W[A[i]]>0){W[A[i]]--;c++}
+  return c*4>=na+nb }
+function minor(l){return l~/^[ \t]*$/||l~/^[ \t]*<!--.*-->[ \t]*$/}   # 빈 줄·표식 주석은 판정하지 않는다
+'
+# $1=조상 $2=나중 판 $3=다른 파일에 새로 생긴 줄(옮긴 줄 판별용, 빈 파일 가능) → 지워진 줄만 출력(고친 줄·옮긴 줄 제외)
+_tl_lost() {
+  LC_ALL=C awk "$_TL_AWK"'
+  BEGIN{
+    while((getline l<ARGV[1])>0){B[l]++;L[++n]=l}
+    while((getline l<ARGV[2])>0){S[l]++;if(S[l]>B[l]+0&&!minor(l))N[++k]=l}
+    while((getline l<ARGV[3])>0)P[l]++
+    for(j=1;j<=n;j++){l=L[j];if(minor(l)||++T[l]<=S[l]+0||P[l]>0)continue
+      e=0;for(i=1;i<=k;i++)if(sim(l,N[i])){e=1;break}
+      if(!e)print l}
+  }' "$1" "$2" "$3"
+}
+# diff3 결과로 합본을 만든다. $1=diff3 $2=조상 $3=원격 $4=내것 $5=되살린 줄 목록(출력) → 합본은 표준출력
+#   0=합침 · 3=양쪽 다 기존 줄을 바꿈 · 4=고쳐 쓴 줄 · 5=자리를 옮긴 줄
+_tl_revive() {
+  LC_ALL=C awk -v out="$5" "$_TL_AWK"'
+  function die(c){rc=c;exit c}
+  function keeps(s,  i,j){j=1;for(i=1;i<=C[s]&&j<=C[1];i++)if(H[s,i]==H[1,j])j++;return j>C[1]}
+  function flush(  k,d,i,j,l,U,K,G,g,a,b,t){
+    if(!C[1]){                                    # 양쪽 추가만 — 앞뒤로 똑같은 줄은 한 번만
+      for(a=0;a<C[0]&&a<C[2]&&H[0,a+1]==H[2,a+1];a++);
+      for(b=0;b<C[0]-a&&b<C[2]-a&&H[0,C[0]-b]==H[2,C[2]-b];b++);
+      for(i=1;i<=C[0]-b;i++)print H[0,i]
+      for(i=a+1;i<=C[2];i++)print H[2,i]
+      return }
+    if(keeps(2)){k=2;d=0}else if(keeps(0)){k=0;d=2}else die(3)
+    for(i=1;i<=C[d];i++)U[H[d,i]]++
+    for(i=1;i<=C[k];i++)K[H[k,i]]++
+    for(i=1;i<=C[1];i++){l=H[1,i];if(U[l]>0){U[l]--;G[l]++;continue}
+      if(minor(l))continue
+      if(F[d,l]>=F[1,l])die(5)
+      for(j=1;j<=NN[d];j++)if(sim(l,N[d,j]))die(4)
+      print l > out }
+    if(k==0)for(i=1;i<=C[0];i++)print H[0,i]
+    for(i=1;i<=C[d];i++){l=H[d,i];if(G[l]>0){G[l]--;continue};if(!minor(l)&&K[l]>0)continue;print l}
+    if(k==2)for(i=1;i<=C[2];i++)print H[2,i] }
+  BEGIN{
+    while((getline l<ARGV[2])>0)F[1,l]++
+    while((getline l<ARGV[3])>0)if(++F[0,l]>F[1,l]+0&&!minor(l))N[0,++NN[0]]=l
+    while((getline l<ARGV[4])>0)if(++F[2,l]>F[1,l]+0&&!minor(l))N[2,++NN[2]]=l
+    printf "" > out; st=-1
+    while((getline l<ARGV[1])>0){
+      if(l~/^<<<<<<< /){st=0;C[0]=C[1]=C[2]=0}
+      else if(st==0&&l~/^\|\|\|\|\|\|\| /)st=1
+      else if(st==1&&l=="=======")st=2
+      else if(st==2&&l~/^>>>>>>> /){flush();st=-1}
+      else if(st>=0)H[st,++C[st]]=l
+      else print l }
+    exit 0 }' "$1" "$2" "$3" "$4"
+}
+_am_union() {   # $1=조상 $2=원격 $3=내것 $4=결과 → 0=안전하게 합침
+  local d f; d="$(mktemp -d "${TMPDIR:-/tmp}/dz-am.XXXXXX")" || return 1
+  for f in 1 2 3; do
+    eval "cp \"\$$f\" \"$d/$f\"" || { rm -rf "$d"; return 1; }
+    [ -s "$d/$f" ] || { AM_WHY="빈 파일"; rm -rf "$d"; return 1; }
+    [ -z "$(tail -c1 "$d/$f")" ] || echo >> "$d/$f"      # 끝 줄바꿈이 없으면 두 줄이 붙는다
+    if LC_ALL=C grep -qE '^(<<<<<<<|>>>>>>>|[|]{7})( |$)|^=======$' "$d/$f"; then AM_WHY="본문에 충돌 표식"; rm -rf "$d"; return 1; fi
+    LC_ALL=C sort "$d/$f" > "$d/$f.s"
+  done
+  git merge-file -p --diff3 "$d/2" "$d/1" "$d/3" > "$d/m" 2>/dev/null
+  [ $? -le 127 ] || { AM_WHY="병합 계산 실패"; rm -rf "$d"; return 1; }
+  if ! LC_ALL=C awk '/^\|\|\|\|\|\|\| /{b=1;next} b&&/^=======$/{b=0;next} b{bad=1;exit} END{exit bad}' "$d/m"; then
+    # 기존 줄이 걸린 충돌 (v1.38.0) — 한쪽이 지우기만 했으면 되살려 합친다
+    _tl_revive "$d/m" "$d/1" "$d/2" "$d/3" "$d/rev" > "$d/r"
+    case $? in
+      0) ;;
+      3) AM_WHY="같은 줄을 양쪽이 고침"; rm -rf "$d"; return 1 ;;
+      4) AM_WHY="한쪽이 기존 줄을 고쳐 씀"; rm -rf "$d"; return 1 ;;
+      5) AM_WHY="한쪽이 기존 줄을 다른 자리로 옮김"; rm -rf "$d"; return 1 ;;
+      *) AM_WHY="되살리기 계산 실패"; rm -rf "$d"; return 1 ;;
+    esac
+    LC_ALL=C sort "$d/rev" > "$d/rev.s"; LC_ALL=C sort "$d/r" > "$d/r.s"
+    if [ -n "$(LC_ALL=C comm -23 "$d/rev.s" "$d/r.s")" ]; then AM_WHY="검산 실패(되살린 줄 누락)"; rm -rf "$d"; return 1; fi
+  else
+    : > "$d/rev"
+    git merge-file -p --union "$d/2" "$d/1" "$d/3" > "$d/r" 2>/dev/null
+  fi
+  LC_ALL=C sort "$d/r" > "$d/r.s"
+  # 검산 ① 양쪽이 새로 쓴 줄이 전부 남았는가 ② 아무도 지우지 않은 줄이 사라지지 않았는가
+  # ⛔ 이 반복문을 파이프에 물리지 않는다 — 하위 셸에서 돌아 return 이 함수를 끝내지 못한다(배포 전 검토에서 발견)
+  : > "$d/del.u"
+  for f in 2 3; do
+    LC_ALL=C comm -13 "$d/1.s" "$d/$f.s" > "$d/add"
+    LC_ALL=C comm -23 "$d/add" "$d/r.s" > "$d/lost"
+    if [ -s "$d/lost" ]; then AM_WHY="검산 실패(추가 줄 누락)"; rm -rf "$d"; return 1; fi
+    LC_ALL=C comm -23 "$d/1.s" "$d/$f.s" >> "$d/del.u"
+  done
+  LC_ALL=C sort "$d/del.u" > "$d/del"
+  LC_ALL=C comm -23 "$d/1.s" "$d/r.s" > "$d/gone"
+  LC_ALL=C comm -23 "$d/gone" "$d/del" > "$d/lost"
+  if [ -s "$d/lost" ]; then AM_WHY="검산 실패(기존 줄 소실)"; rm -rf "$d"; return 1; fi
+  cp "$d/r" "$4" && cp "$d/rev" "$4.되살림"; local rc=$?; rm -rf "$d"; return $rc
+}
+_am_report_revived() {   # $1=파일 $2=되살린 줄 목록 — 일부러 지운 줄이었으면 다시 지울 수 있게 화면·로그에 남긴다
+  local c l
+  [ -s "$2" ] || return 0
+  c=$(wc -l < "$2" | tr -d ' ')
+  say "   ♻️ $1 — 한쪽에서 지워진 기존 줄 ${c}개를 되살렸습니다 (일부러 지운 줄이면 다시 지우세요)"
+  record "AUTOMERGE 되살림 ${c}줄 — $1"
+  while IFS= read -r l; do record "    ♻️ $l"; done < "$2"
+  sed -n '1,3p' "$2" | while IFS= read -r l; do echo "       ${l:0:100}"; done
+}
+auto_merge_append_only() {   # 0=합치고 main 을 옮김 · 1=손대지 않음
+  [ "$AUTOMERGE" = 1 ] && [ "$DRYRUN" != 1 ] || { AM_WHY="꺼짐"; return 1; }
+  [ -z "$(git status --porcelain 2>/dev/null)" ] || { AM_WHY="저장 안 된 변경 있음 — 응답 뒤 회차에서 다시 시도"; return 1; }
+  local up="refs/remotes/origin/$BRANCH" d T rc n=0 f mode sha st c
+  d="$(mktemp -d "${TMPDIR:-/tmp}/dz-amt.XXXXXX")" || return 1
+  git merge-tree --write-tree --no-messages -z "$up" HEAD > "$d/out" 2>/dev/null; rc=$?
+  [ $rc -eq 1 ] || { AM_WHY="병합 계산 불가(git 2.38 미만이거나 충돌 없음, rc=$rc)"; rm -rf "$d"; return 1; }
+  exec 9< "$d/out"; IFS= read -r -d '' T <&9
+  GIT_INDEX_FILE="$d/idx" git read-tree "$T" || { exec 9<&-; rm -rf "$d"; return 1; }
+  : > "$d/files"
+  while IFS= read -r -d '' f <&9; do
+    [ -n "$f" ] || continue
+    st="${f%%	*}"; mode="${st%% *}"; sha="${st#* }"; st="${sha#* }"; sha="${sha%% *}"; f="${f#*	}"
+    _am_allowed "$f" || { AM_WHY="자동 대상 아님: $f"; exec 9<&-; rm -rf "$d"; return 1; }
+    [ "$mode" = 100644 ] || { AM_WHY="일반 파일 아님: $f"; exec 9<&-; rm -rf "$d"; return 1; }
+    grep -Fxq -- "$f" "$d/files" || printf '%s\n' "$f" >> "$d/files"
+    c=$(grep -Fnx -- "$f" "$d/files" | cut -d: -f1)
+    git cat-file blob "$sha" > "$d/$c.$st"
+  done
+  exec 9<&-
+  while IFS= read -r f; do
+    n=$((n+1))
+    [ -f "$d/$n.1" ] && [ -f "$d/$n.2" ] && [ -f "$d/$n.3" ] || { AM_WHY="한쪽에서 삭제·신규: $f"; rm -rf "$d"; return 1; }
+    _am_union "$d/$n.1" "$d/$n.2" "$d/$n.3" "$d/$n.r" || { AM_WHY="$AM_WHY: $f"; rm -rf "$d"; return 1; }
+    sha="$(git hash-object -w "$d/$n.r")" || { rm -rf "$d"; return 1; }
+    GIT_INDEX_FILE="$d/idx" git update-index --cacheinfo "100644,$sha,$f" || { rm -rf "$d"; return 1; }
+  done < "$d/files"
+  [ $n -gt 0 ] || { AM_WHY="충돌 파일 목록 없음"; rm -rf "$d"; return 1; }
+  T="$(GIT_INDEX_FILE="$d/idx" git write-tree)" &&
+  c="$(git commit-tree "$T" -p HEAD -p "$up" -m "chore(sync): $WHO $TS 누적 기록 자동 병합 ${n}개 파일")" &&
+  git merge --ff-only -q "$c" >/dev/null 2>&1 || { AM_WHY="병합 커밋 적용 실패"; rm -rf "$d"; return 1; }
+  say "🔀 누적 기록 ${n}개 파일을 양쪽 줄 모두 살려 자동 병합했습니다"; sed 's/^/     - /' "$d/files"
+  n=0; while IFS= read -r f; do n=$((n+1)); _am_report_revived "$f" "$d/$n.r.되살림"; done < "$d/files"
+  record "AUTOMERGE OK ${n} files → $(git rev-parse --short HEAD)"
+  rm -rf "$d"; return 0
 }
 
 # ---- 0.5 미해결(unmerged) 충돌 자동 복구 (rc.24 / v1.12.4) ----
@@ -703,12 +875,28 @@ auto_recover_unmerged() {
     [ -f "$f" ] && cp "$f" "$bk/${safe}.충돌마커본" 2>/dev/null
     git show ":2:$f" > "$bk/${safe}.ours본" 2>/dev/null || true
     git show ":3:$f" > "$bk/${safe}.theirs본" 2>/dev/null || true
+    AM_WHY=""
+    if _am_allowed "$f" && [ "$AUTOMERGE" = 1 ] && git show ":1:$f" > "$bk/${safe}.조상본" 2>/dev/null \
+       && _am_union "$bk/${safe}.조상본" "$bk/${safe}.ours본" "$bk/${safe}.theirs본" "$bk/${safe}.합본"; then
+      cp "$bk/${safe}.합본" "$f" && git add -- "$f" 2>/dev/null
+      say "  🔀 $f — 양쪽 줄을 모두 살려 합쳤습니다"; record "AUTO-RECOVER 합침 — $f"
+      _am_report_revived "$f" "$bk/${safe}.합본.되살림"
+      n=$((n+1)); continue
+    fi
+    # 타임라인은 합치지 못해도 한쪽 판을 버리지 않는다 (v1.38.0) — 2026-12-24 A1 에서 여기서 버린 줄이 그대로 원격까지 지워졌다
+    if _am_allowed "$f"; then
+      [ "$AUTOMERGE" = 1 ] || AM_WHY="자동 병합 꺼짐"
+      say "  ⛔ $f — 자동으로 합칠 수 없어 그대로 둡니다 (${AM_WHY:-한쪽에 파일이 없음})"
+      say "     파일의 충돌 표식을 정리해 양쪽 줄을 살린 뒤 git add 하세요. 두 판: $bk"
+      record "AUTO-RECOVER 보류(버리지 않음) — $f (${AM_WHY:-한쪽에 파일이 없음})"
+      n=$((n+1)); continue
+    fi
     # 무엇을 버렸는지 눈에 보이게 남긴다 (2026-08-07 신설) — 백업만으로는 조용한 소실을 알 수 없다
     _ol=$(wc -l < "$bk/${safe}.ours본" 2>/dev/null | tr -d ' '); _tl=$(wc -l < "$bk/${safe}.theirs본" 2>/dev/null | tr -d ' ')
     if [ "$side" = "--ours" ]; then _keep="ours(${_ol:-0}행)"; _drop="theirs(${_tl:-0}행)"; else _keep="theirs(${_tl:-0}행)"; _drop="ours(${_ol:-0}행)"; fi
     printf '%s\t채택 %s\t버림 %s\n' "$f" "$_keep" "$_drop" >> "$bk/버린판-요약.txt" 2>/dev/null || true
     case "$f" in
-      *history/_timeline.md|*AI트렌드/INDEX.md|*_current.md|*sync-log.md|*_index.md|*INDEX.md)
+      *AI트렌드/INDEX.md|*_current.md|*sync-log.md|*_index.md|*INDEX.md)
         say "  ⚠️ $f 는 누적 기록입니다 — 버린 ${_drop} 에 다른 사람 작업이 들어 있을 수 있습니다."
         say "     한쪽 판 채택으로 끝내지 말고 백업과 대조해 양쪽을 합치세요 (Forge-GitLab-운영가이드 §6.5)."
         record "AUTO-RECOVER 누적기록 주의 — $f 채택 ${_keep} / 버림 ${_drop}" ;;
@@ -1018,7 +1206,7 @@ pull_rebase() {
 # ---- 3. 충돌 처리: 멈춤 + 백업 브랜치 + 관리자 안내 ----
 handle_conflict() {
   local bk="backup/sync-$(date +%Y%m%d-%H%M%S)"
-  say "⚠️ 충돌 감지 — 자동 병합하지 않습니다 (안전 정책)"
+  say "⚠️ 충돌 감지 — 누적 기록이면 양쪽 줄을 살려 합치고, 아니면 멈춥니다"
   if _merge_left; then
     # 병합 받기(v1.34.0)가 충돌로 멈춘 경우 — merge --abort 는 autostash 도 되돌려 놓는다
     git merge --abort >/dev/null 2>&1 || true
@@ -1026,15 +1214,54 @@ handle_conflict() {
   git rebase --abort >/dev/null 2>&1 || true
   git branch "$bk" >/dev/null 2>&1 || true
   say "변경을 백업 브랜치에 보관: $bk"
+  if auto_merge_append_only; then say "   되돌리려면 백업 브랜치 $bk 를 쓰세요"; return 0; fi
+  say "   자동 병합하지 않은 이유: ${AM_WHY:-알 수 없음}"
+  record "AUTOMERGE SKIP: ${AM_WHY:-?}"
   say "👉 관리자에게 문의하세요. 작업 내용은 보존되어 있습니다 (브랜치: $bk)."
   record "CONFLICT → backup $bk → 관리자 문의 필요"
   fail_streak_bump "충돌(백업 브랜치 $bk)"
+  return 1
+}
+
+# ---- 3.9 올리기 전 타임라인 줄 삭제 검사 (v1.38.0) ----
+# 지운 자리에 다른 기기의 추가가 없으면 충돌 없이 조용히 전 사용자에게 퍼진다 → 올리기 전에 멈춘다.
+# 고쳐 쓴 줄·옮긴 줄(다른 파일 포함)은 통과. 실측(2026-09-01~12-30 타임라인 변경 2,281건): 걸리는 커밋 14개.
+timeline_delete_guard() {   # 0=올려도 됨 1=멈춤
+  [ "${DZ_SYNC_ALLOW_TIMELINE_DELETE:-0}" != "1" ] || return 0
+  local up="refs/remotes/origin/$BRANCH" d a r f c total=0
+  git rev-parse -q --verify "$up" >/dev/null 2>&1 || return 0
+  d="$(mktemp -d "${TMPDIR:-/tmp}/dz-tl.XXXXXX")" || return 0
+  : > "$d/hit"
+  while IFS=$'\t' read -r -d '' a r f; do
+    [ "$r" != "-" ] && [ "${r:-0}" -gt 0 ] 2>/dev/null && _am_allowed "$f" || continue
+    git show "$up:$f" > "$d/b" 2>/dev/null || continue
+    git show "HEAD:$f" > "$d/s" 2>/dev/null || : > "$d/s"
+    # 다른 파일로 옮긴 줄(보관 파일 분리·이름 변경)
+    git diff --no-color --no-ext-diff --no-renames -U0 "$up" HEAD -- . ":(exclude,literal)$f" 2>/dev/null | sed -n 's/^+//p' > "$d/p"
+    _tl_lost "$d/b" "$d/s" "$d/p" > "$d/o"
+    [ -s "$d/o" ] || continue
+    c=$(wc -l < "$d/o" | tr -d ' '); total=$((total+c))
+    printf '%s\t%s\n' "$c" "$f" >> "$d/hit"; sed 's/^/    - /' "$d/o" >> "$d/lines"
+  done < <(git diff --no-renames --numstat -z "$up" HEAD 2>/dev/null)
+  if [ "$total" -eq 0 ]; then rm -rf "$d"; return 0; fi
+  say "⛔ 올리기 멈춤 — 타임라인의 기존 줄 ${total}개가 지워진 채 올라가려 합니다:"
+  while IFS=$'\t' read -r c f; do say "   - $f (${c}줄)"; done < "$d/hit"
+  sed -n '1,3p' "$d/lines" | while IFS= read -r a; do echo "   ${a:0:110}"; done
+  say "   확인: git diff origin/$BRANCH HEAD -- '*_timeline.md'"
+  say "   실수면 지워진 줄을 다시 넣으세요 — 다음 회차에 함께 올라갑니다."
+  say "   의도한 삭제면 DZ_SYNC_ALLOW_TIMELINE_DELETE=1 을 주고 한 번 실행하세요. 커밋은 로컬에 있습니다."
+  record "SKIP push: 타임라인 줄 삭제 ${total}줄"
+  while IFS= read -r a; do record "$a"; done < "$d/lines"
+  rm -rf "$d"
+  fail_streak_bump "타임라인 줄 삭제 ${total}줄"
+  return 1
 }
 
 # ---- 4. 올리기 ----
 push_remote() {
   say "올리기: git push origin $BRANCH"
   if [ "$DRYRUN" = "1" ]; then echo "    (dryrun) git push"; return 0; fi
+  timeline_delete_guard || return 5
   if git "${GIT_NET[@]}" push origin "$BRANCH" >/dev/null 2>&1; then
     say "✅ GitLab 반영 완료"
     record "push OK"
@@ -1070,9 +1297,22 @@ offline_sync() {
 [ "$DRYRUN" = "1" ] && DRYTAG=" [DRYRUN]" || DRYTAG=""
 say "모드=$MODE 대상=$PROJECT_DIR 사용자=$WHO$DRYTAG"
 
-# 원격 도달성 선점검 (dryrun은 실제 네트워크를 쓰지 않으므로 점검 생략)
+# ---- 세션 종료(SessionEnd)에서는 받기·올리기를 하지 않는다 (v1.36.0, 2026-12-14 신설) ----
+# 계기(실측 2026-12-14 A1 11:30:54): Claude Code 는 SessionEnd 훅을 기본 1.5초에 끊는다
+#   (2.1.237 실행 파일 `getSessionEndHookTimeoutMs` — `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` 가 없으면
+#   SessionEnd 훅 timeout 최댓값, 하한 1500ms·상한 60000ms. 이 훅은 timeout 지정이 없어 1.5초).
+#   그 안에 `pull --rebase` 가 원격판을 작업트리에 쓰다 끊겨 rebase 잔해 + 「작업트리만 원격판」 + 2MB 파일 0바이트를
+#   남겼고 동기화가 2시간 넘게 멈췄다. 실행 일지상 SessionEnd 37회 전부 2초 이하로 잘려 있었다(Stop 은 최대 32초).
+# 그래서 SessionEnd 는 로컬 커밋까지만 한다 — 커밋은 원격판을 작업트리에 쓰지 않으므로 중간에 끊겨도 작업트리가 상하지 않는다.
+#   받기·올리기는 다음 세션의 SessionStart(받기)·Stop(커밋·받기·올리기) 가 이어서 한다. 망 점검(curl)도 건너뛴다.
+# 되돌리기: DZ_SYNC_SESSIONEND_PULL=1 (종전처럼 SessionEnd 에서도 받기·올리기)
+# 진단: 워크스페이스 참고자료/리포트/2026-12-14-A1-SessionEnd-받기중단-rebase잔해-진단.md
+SESSIONEND_LOCAL=0
+if [ "${HOOK_EVENT:-}" = "SessionEnd" ] && [ "${DZ_SYNC_SESSIONEND_PULL:-0}" != "1" ]; then SESSIONEND_LOCAL=1; fi
+
+# 원격 도달성 선점검 (dryrun은 실제 네트워크를 쓰지 않으므로 점검 생략 · SessionEnd 로컬 전용이면 생략)
 NET_OK=1
-if [ "$DRYRUN" != "1" ]; then
+if [ "$DRYRUN" != "1" ] && [ "$SESSIONEND_LOCAL" != "1" ]; then
   if remote_reachable; then NET_OK=1; else NET_OK=0; fi
 fi
 
@@ -1082,16 +1322,26 @@ clean_stale_locks
 # 이전 세션에서 남은 미해결(unmerged) 충돌이 있으면 무엇보다 먼저 자동 복구 (rc.24 —
 # 방치 시 모든 pull 이 "unmerged files" 로 거부되어 자동 동기화가 조용히 전면 중단된다)
 [ -n "$(git ls-files -u 2>/dev/null)" ] && auto_recover_unmerged || true
+# 그래도 남았으면 여기서 멈춘다 (v1.38.0) — 이어 가면 자동 커밋의 `git add -A` 가 충돌 표식을 해결본으로 올린다
+if [ "$DRYRUN" != "1" ] && [ -n "$(git ls-files -u 2>/dev/null)" ]; then
+  say "⛔ 풀리지 않은 충돌이 있어 커밋·받기·올리기를 모두 멈춥니다 (파일은 그대로 있습니다)"
+  record "STOP: unmerged 남음 → 수동 해소 필요"
+  fail_streak_bump "풀리지 않은 충돌"
+  exit 0
+fi
 
 case "$MODE" in
   pull)
-    if [ "$NET_OK" = "0" ]; then
+    if [ "$SESSIONEND_LOCAL" = "1" ]; then
+      say "세션 종료 — 받기는 다음 세션 시작으로 넘깁니다 (세션 종료 훅은 1.5초에 끊겨 받기가 중간에 죽을 수 있음)"
+    elif [ "$NET_OK" = "0" ]; then
       offline_pull
     else
       rc=0; pull_rebase || rc=$?
       case "$rc" in
-        0) fail_streak_reset ;;
-        2) handle_conflict ;;
+        # 올리기 멈춤이 걸려 있으면 초기화하지 않는다 (v1.38.0) — 받기 성공이 매 턴 횟수를 지워 경보가 안 나가는 것 방지
+        0) if timeline_delete_guard; then fail_streak_reset; fi ;;
+        2) handle_conflict || true ;;
         *) classify_git_error "${PULL_ERR:-}"
            say "⚠️ 원격 받기 실패 — 원인: ${ERR_KIND} · 현재 상태 유지"
            say "   ${ERR_HINT}"
@@ -1104,13 +1354,15 @@ case "$MODE" in
     ;;
   sync|push|*)
     if commit_local; then
-      if [ "$NET_OK" = "0" ]; then
+      if [ "$SESSIONEND_LOCAL" = "1" ]; then
+        say "세션 종료 — 로컬 커밋까지만 합니다. 받기·올리기는 다음 세션이 이어서 합니다 (세션 종료 훅은 1.5초에 끊겨 받기가 중간에 죽을 수 있음)"
+      elif [ "$NET_OK" = "0" ]; then
         offline_sync
       else
         rc=0; pull_rebase || rc=$?
         case "$rc" in
           0) push_remote || true ;;
-          2) handle_conflict ;;
+          2) if handle_conflict; then push_remote || true; fi ;;
           *) classify_git_error "${PULL_ERR:-}"
              say "⚠️ 원격 받기 실패 — 원인: ${ERR_KIND} · 로컬 커밋 보존, 올리기 보류"
              say "   ${ERR_HINT}"
