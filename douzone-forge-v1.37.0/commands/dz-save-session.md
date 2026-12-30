@@ -27,7 +27,7 @@ g.sort(key=lambda s:[int(n) if n.isdigit() else n for n in s.split('/douzone-for
 print(g[-1] if g else '')
 ")"; [ -n "$SYNC" ] && bash "$SYNC" sync || echo "⛔ 동기화 엔진을 찾지 못했습니다 — 플러그인 설치 상태를 확인하세요"
    ```
-   충돌 시 자동 병합하지 않고 `backup/sync-시각` 브랜치에 보관 + 관리자 문의 안내 (데이터 보존). 정책 SSoT: `규칙/프로세스/Forge-GitLab-운영가이드.md`(forge) §6
+   충돌 시 타임라인(`history/_timeline.md`)에 양쪽이 줄을 추가만 한 경우는 양쪽 줄을 살려 자동 병합하고, 그 밖은 자동 병합하지 않고 `backup/sync-시각` 브랜치에 보관 + 관리자 문의 안내 (데이터 보존). 정책 SSoT: `규칙/프로세스/Forge-GitLab-운영가이드.md`(forge) §6
 
 **사용 예시:**
 - `/dz-save-session`
